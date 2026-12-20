@@ -8,13 +8,24 @@ from app.models.viewing_model import Answer, Viewing
 from app.schemas.viewing_schema import ViewingCreate
 
 
-def insert_once(session: Session, data: ViewingCreate) -> None:
-    stmt = insert(Viewing).values(**data.model_dump()).on_conflict_do_nothing(index_elements=["id"])
+def insert_once(session: Session, data: ViewingCreate, title: str) -> None:
+    stmt = (
+        insert(Viewing)
+        .values(**data.model_dump(exclude={"title"}), title=title)
+        .on_conflict_do_nothing(index_elements=["id"])
+    )
     session.execute(stmt)
 
 
 def find(session: Session, viewing_id: UUID, *, lock: bool = False) -> Viewing | None:
     return session.get(Viewing, viewing_id, with_for_update=lock)
+
+
+def history(session: Session, tmdb_id: int | None, limit: int, offset: int) -> list[Viewing]:
+    query = select(Viewing).order_by(Viewing.recorded_at.desc(), Viewing.id.desc())
+    if tmdb_id is not None:
+        query = query.where(Viewing.tmdb_id == tmdb_id)
+    return list(session.scalars(query.offset(offset).limit(limit)))
 
 
 def answers(session: Session, viewing_id: UUID) -> list[Answer]:

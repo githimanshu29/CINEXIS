@@ -1,8 +1,10 @@
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID, uuid4
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas.movie_schema import Title, TmdbId
 
 Status = Literal["watching", "stopped", "finished"]
 Impact = Literal["helped", "hurt", "mixed", "unsure"]
@@ -13,17 +15,32 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
-class ViewingCreate(Input):
+class ViewingFields(Input):
     id: UUID = Field(default_factory=uuid4, description="Reuse on retry. A rewatch gets a new ID.")
-    title: Annotated[
-        str,
-        StringConstraints(
-            strip_whitespace=True, min_length=1, max_length=250, pattern=r"^[^\x00]+$"
-        ),
-    ]
     status: Status
     watched_at: AwareDatetime | None = None
     rating: Rating | None = None
+
+
+class ViewingCreate(ViewingFields):
+    """Choose a verified film by tmdb_id or log a free-form title, never both."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {"tmdb_id": 157336, "status": "finished", "rating": 9},
+                {"title": "My short film", "status": "stopped"},
+            ]
+        }
+    )
+    tmdb_id: Annotated[TmdbId, Field(strict=True)] | None = None
+    title: Title | None = None
+
+    @model_validator(mode="after")
+    def require_one_identity(self) -> Self:
+        if (self.title is None) == (self.tmdb_id is None):
+            raise ValueError("Provide exactly one of title or tmdb_id")
+        return self
 
 
 class Question(BaseModel):
@@ -46,8 +63,14 @@ class SavedAnswer(AnswerInput):
     updated_at: datetime
 
 
-class ViewingResponse(ViewingCreate):
+class ViewingSummary(ViewingFields):
+    model_config = ConfigDict(from_attributes=True)
+    title: Title
+    tmdb_id: TmdbId | None
     recorded_at: datetime
+
+
+class ViewingResponse(ViewingSummary):
     answers: list[SavedAnswer]
     suggested_question_id: str | None
     remaining_questions: list[Question]

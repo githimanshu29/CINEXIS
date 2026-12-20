@@ -1,18 +1,34 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Query
 
 from app.config.database import DatabaseSession
-from app.schemas.viewing_schema import AnswerInput, ViewingCreate, ViewingResponse
+from app.schemas.movie_schema import TmdbId
+from app.schemas.viewing_schema import AnswerInput, ViewingCreate, ViewingResponse, ViewingSummary
 from app.services import viewing_service
 from app.services.check_in import InvalidAnswer
+from app.services.tmdb import Catalogue
 
 
-def create_viewing(data: ViewingCreate, session: DatabaseSession) -> ViewingResponse:
+def create_viewing(
+    data: ViewingCreate, session: DatabaseSession, catalogue: Catalogue
+) -> ViewingResponse:
+    """Use a TMDB search result's ID, or supply just a title for manual logging."""
     try:
-        return viewing_service.log_viewing(session, data)
+        return viewing_service.log_viewing(session, data, catalogue)
     except viewing_service.ViewingConflict as exc:
         raise HTTPException(409, "Viewing ID already belongs to a different submission") from exc
+
+
+def list_viewings(
+    session: DatabaseSession,
+    tmdb_id: TmdbId | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[ViewingSummary]:
+    """Browse saved viewings, most recently recorded first. Filter by film for rewatches."""
+    return viewing_service.history(session, tmdb_id, limit, offset)
 
 
 def get_viewing(viewing_id: UUID, session: DatabaseSession) -> ViewingResponse:

@@ -3,11 +3,10 @@ from uuid import UUID
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
-
-class Base(DeclarativeBase):
-    pass
+from app.models.base import Base
+from app.models.movie_model import Movie
 
 
 class Viewing(Base):
@@ -20,6 +19,9 @@ class Viewing(Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
+    tmdb_id: Mapped[int | None] = mapped_column(
+        ForeignKey(Movie.tmdb_id, name="fk_viewings_tmdb_id"), index=True
+    )
     title: Mapped[str] = mapped_column(String(250))
     status: Mapped[str] = mapped_column(String(16))
     rating: Mapped[float | None]

@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     )
     database_url: SecretStr | None = None
     migration_database_url: SecretStr | None = None
+    tmdb_read_access_token: SecretStr | None = None
 
 
 def postgres_url(value: SecretStr) -> URL:

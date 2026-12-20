@@ -1,7 +1,8 @@
 from alembic import context
 
 from app.config.database import Settings, build_engine, postgres_url
-from app.models.viewing_model import Base
+from app.models import viewing_model  # noqa: F401 -- register viewings, answers and movies
+from app.models.base import Base
 
 settings = Settings()
 url = settings.migration_database_url or settings.database_url
