@@ -1,0 +1,22 @@
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.models.viewing_model import Answer, Viewing
+from app.schemas.viewing_schema import ViewingCreate
+
+
+def insert_once(session: Session, data: ViewingCreate) -> None:
+    stmt = insert(Viewing).values(**data.model_dump()).on_conflict_do_nothing(index_elements=["id"])
+    session.execute(stmt)
+
+
+def find(session: Session, viewing_id: UUID, *, lock: bool = False) -> Viewing | None:
+    return session.get(Viewing, viewing_id, with_for_update=lock)
+
+
+def answers(session: Session, viewing_id: UUID) -> list[Answer]:
+    query = select(Answer).where(Answer.viewing_id == viewing_id).order_by(Answer.question_id)
+    return list(session.scalars(query))

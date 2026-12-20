@@ -1,0 +1,128 @@
+"""Question selection is local, so recording feedback never requires an LLM."""
+
+from app.schemas.viewing_schema import AnswerInput, Question, Status
+
+ASPECTS = (
+    "story",
+    "characters",
+    "acting",
+    "pacing",
+    "tension",
+    "ideas",
+    "visuals",
+    "emotion",
+    "other",
+)
+FEELINGS = ("gripped", "curious", "moved", "confused", "bored", "uncomfortable", "other")
+
+
+def questions(status: Status) -> list[Question]:
+    result = [
+        Question(
+            id="reaction",
+            prompt="How did it feel overall?",
+            options=("loved", "liked", "mixed", "disliked", "unsure"),
+        ),
+    ]
+    if status == "stopped":
+        result.append(
+            Question(
+                id="stopped_reason",
+                prompt="What made you stop?",
+                options=(
+                    "interrupted",
+                    "too_slow",
+                    "too_intense",
+                    "lost_interest",
+                    "technical",
+                    "other",
+                ),
+            )
+        )
+    aspects = ASPECTS + ("ending",) if status == "finished" else ASPECTS
+    result.extend(
+        [
+            Question(id="liked", prompt="What worked for you?", options=aspects, multiple=True),
+            Question(
+                id="disliked", prompt="What didn't work for you?", options=aspects, multiple=True
+            ),
+            Question(
+                id="opening",
+                prompt="How did the opening feel?",
+                options=FEELINGS,
+                multiple=True,
+                ask_impact=True,
+            ),
+        ]
+    )
+    if status == "finished":
+        result.extend(
+            [
+                Question(
+                    id="midpoint",
+                    prompt="How did you feel halfway through?",
+                    options=FEELINGS,
+                    multiple=True,
+                    ask_impact=True,
+                ),
+                Question(
+                    id="ending",
+                    prompt="How did the ending feel?",
+                    options=(
+                        "satisfying",
+                        "predictable",
+                        "surprising",
+                        "rushed",
+                        "ambiguous",
+                        "confusing",
+                        "powerful",
+                        "unsatisfying",
+                        "other",
+                    ),
+                    multiple=True,
+                    ask_impact=True,
+                ),
+                Question(
+                    id="rewatch", prompt="Would you watch it again?", options=("yes", "maybe", "no")
+                ),
+            ]
+        )
+    return result
+
+
+def suggest_question(status: Status, answered: dict[str, list[str]]) -> str | None:
+    """Keep the default path short. Other eligible questions stay open for voluntary detail."""
+    if len(answered) >= 3 or "stopped_reason" in answered:
+        return None
+    if status == "stopped":
+        return "stopped_reason"
+    if "reaction" not in answered:
+        return "reaction"
+    if "ending" in answered.get("liked", []) + answered.get("disliked", []):
+        return "ending" if "ending" not in answered and status == "finished" else None
+    reaction = answered["reaction"][0]
+    if reaction == "mixed":
+        return next((q for q in ("liked", "disliked") if q not in answered), None)
+    if reaction == "unsure":
+        return None
+    target = "liked" if reaction in {"liked", "loved"} else "disliked"
+    return target if target not in answered else None
+
+
+class InvalidAnswer(ValueError):
+    pass
+
+
+def validate_answer(status: Status, question_id: str, answer: AnswerInput) -> AnswerInput:
+    question = next((q for q in questions(status) if q.id == question_id), None)
+    if question is None:
+        raise InvalidAnswer("Question is not available for this viewing")
+    choices = set(answer.choices)
+    if len(choices) != len(answer.choices) or not choices.issubset(question.options):
+        raise InvalidAnswer("Use distinct options from the question")
+    if not question.multiple and len(choices) != 1:
+        raise InvalidAnswer("Choose a single option")
+    if answer.impact is not None and not question.ask_impact:
+        raise InvalidAnswer("Impact is only available for a specific point in the film")
+    # Selection order has no meaning. Reordered retries should not create a revision.
+    return AnswerInput(choices=[v for v in question.options if v in choices], impact=answer.impact)

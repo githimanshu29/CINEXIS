@@ -1,0 +1,17 @@
+/explain/
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+*.egg-info/
+.ipynb_checkpoints/
+*.log
+/backend/.local/
+/backend/private/
+/backend/exports/
