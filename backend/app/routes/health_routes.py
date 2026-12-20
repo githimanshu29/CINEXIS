@@ -1,8 +1,9 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from app.config.database import DatabaseSession
 from app.models.movie_model import Movie
+from app.models.profile_model import ProfileState
 from app.models.viewing_model import Answer, Viewing
 
 router = APIRouter(tags=["Health"])
@@ -24,4 +25,6 @@ def ready(session: DatabaseSession) -> dict[str, str]:
         .outerjoin(Movie)
         .limit(0)
     )
+    if session.get(ProfileState, 1) is None:
+        raise HTTPException(503, "Missing profile state")
     return {"status": "ready"}

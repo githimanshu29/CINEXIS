@@ -3,7 +3,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.models.viewing_model import Answer, Viewing
-from app.repositories import movie_repository
+from app.repositories import movie_repository, profile_repository
 from app.repositories import viewing_repository as repository
 from app.schemas.viewing_schema import AnswerInput, ViewingCreate, ViewingResponse, ViewingSummary
 from app.services import movie_service
@@ -71,20 +71,45 @@ def read_viewing(session: Session, viewing_id: UUID) -> ViewingResponse:
 
 
 def save_answer(
-    session: Session, viewing_id: UUID, question_id: str, data: AnswerInput
+    session: Session,
+    viewing_id: UUID,
+    question_id: str,
+    data: AnswerInput,
+    expected_version: int | None = None,
 ) -> ViewingResponse:
     with session.begin():
-        # Serialize writers per viewing, including concurrent first submissions.
+        state = profile_repository.state(session, write=True, expected_version=expected_version)
         viewing = _load(session, viewing_id, lock=True)
         answer = validate_answer(viewing.status, question_id, data)
         existing = session.get(Answer, (viewing_id, question_id))
         if existing is None:
+            state.version += 1
             session.add(
-                Answer(viewing_id=viewing_id, question_id=question_id, **answer.model_dump())
+                Answer(
+                    viewing_id=viewing_id,
+                    question_id=question_id,
+                    created_version=state.version,
+                    **answer.model_dump(),
+                )
             )
         elif existing.choices != answer.choices or existing.impact != answer.impact:
+            state.version += 1
             existing.choices = answer.choices
             existing.impact = answer.impact
             existing.revision += 1
         session.flush()
+        return _response(session, viewing)
+
+
+def delete_answer(
+    session: Session, viewing_id: UUID, question_id: str, expected_version: int | None
+) -> ViewingResponse:
+    with session.begin():
+        state = profile_repository.state(session, write=True, expected_version=expected_version)
+        viewing = _load(session, viewing_id, lock=True)
+        answer = session.get(Answer, (viewing_id, question_id))
+        if answer is not None:
+            session.delete(answer)
+            state.version += 1
+            session.flush()
         return _response(session, viewing)

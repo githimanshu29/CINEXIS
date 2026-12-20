@@ -5,7 +5,13 @@ from fastapi import HTTPException, Query
 
 from app.config.database import DatabaseSession
 from app.schemas.movie_schema import TmdbId
-from app.schemas.viewing_schema import AnswerInput, ViewingCreate, ViewingResponse, ViewingSummary
+from app.schemas.viewing_schema import (
+    AnswerInput,
+    ExpectedVersion,
+    ViewingCreate,
+    ViewingResponse,
+    ViewingSummary,
+)
 from app.services import viewing_service
 from app.services.check_in import InvalidAnswer
 from app.services.tmdb import Catalogue
@@ -39,11 +45,28 @@ def get_viewing(viewing_id: UUID, session: DatabaseSession) -> ViewingResponse:
 
 
 def put_answer(
-    viewing_id: UUID, question_id: str, data: AnswerInput, session: DatabaseSession
+    viewing_id: UUID,
+    question_id: str,
+    data: AnswerInput,
+    session: DatabaseSession,
+    expected_version: ExpectedVersion = None,
 ) -> ViewingResponse:
     try:
-        return viewing_service.save_answer(session, viewing_id, question_id, data)
+        return viewing_service.save_answer(session, viewing_id, question_id, data, expected_version)
     except viewing_service.ViewingNotFound as exc:
         raise HTTPException(404, "Viewing not found") from exc
     except InvalidAnswer as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+def delete_answer(
+    viewing_id: UUID,
+    question_id: str,
+    session: DatabaseSession,
+    expected_version: ExpectedVersion = None,
+) -> ViewingResponse:
+    """Erase one diary answer and its profile contribution. Keep the viewing."""
+    try:
+        return viewing_service.delete_answer(session, viewing_id, question_id, expected_version)
+    except viewing_service.ViewingNotFound as exc:
+        raise HTTPException(404, "Viewing not found") from exc

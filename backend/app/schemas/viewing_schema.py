@@ -9,6 +9,7 @@ from app.schemas.movie_schema import Title, TmdbId
 Status = Literal["watching", "stopped", "finished"]
 Impact = Literal["helped", "hurt", "mixed", "unsure"]
 Rating = Annotated[float, Field(strict=True, ge=1, le=10, multiple_of=0.5)]
+ExpectedVersion = Annotated[int | None, Field(ge=0)]
 
 
 class Input(BaseModel):

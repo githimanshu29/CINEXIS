@@ -1,7 +1,7 @@
 from alembic import context
 
 from app.config.database import Settings, build_engine, postgres_url
-from app.models import viewing_model  # noqa: F401 -- register viewings, answers and movies
+from app.models import profile_model, viewing_model  # noqa: F401 -- register mapped tables
 from app.models.base import Base
 
 settings = Settings()

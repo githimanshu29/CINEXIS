@@ -1,7 +1,7 @@
 """Server-side TMDB v3 reads. Never return raw provider bodies or credentials."""
 
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 from typing import Annotated
 
 import httpx2
@@ -37,14 +37,22 @@ class TmdbClient:
             raise CatalogueError(503, "Set TMDB_READ_ACCESS_TOKEN to enable movie lookup")
         if not token.isascii() or not token.isprintable() or " " in token:
             raise CatalogueError(503, "Check the TMDB read access token")
-        try:
-            response = self._http.get(
-                path, params=params, headers={"Authorization": f"Bearer {token}"}
-            )
-        except httpx2.TimeoutException:
-            raise CatalogueError(504, "TMDB timed out") from None
-        except httpx2.HTTPError:
-            raise CatalogueError(502, "TMDB is unreachable") from None
+        # One retry for a dropped connection on these read-only requests.
+        # Timeouts and HTTP responses (including 401 and 429) do not retry.
+        for attempt in range(2):
+            try:
+                response = self._http.get(
+                    path, params=params, headers={"Authorization": f"Bearer {token}"}
+                )
+                break
+            except httpx2.TimeoutException:
+                raise CatalogueError(504, "TMDB timed out") from None
+            except httpx2.HTTPError as exc:
+                if attempt or not isinstance(
+                    exc, (httpx2.NetworkError, httpx2.RemoteProtocolError)
+                ):
+                    raise CatalogueError(502, "TMDB is unreachable") from None
+                sleep(0.2)
 
         if response.status_code == 404:
             raise CatalogueError(404, "Movie not found")

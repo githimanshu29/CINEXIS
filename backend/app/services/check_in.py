@@ -1,5 +1,7 @@
 """Question selection is local, so recording feedback never requires an LLM."""
 
+from app.memory.dimensions import ASPECT_DIMENSIONS, DIMENSIONS
+from app.schemas.profile_schema import Dimension
 from app.schemas.viewing_schema import AnswerInput, Question, Status
 
 ASPECTS = (
@@ -87,6 +89,10 @@ def questions(status: Status) -> list[Question]:
                 ),
             ]
         )
+    for dim, (prompt, choices) in DIMENSIONS.items():
+        if dim == Dimension.ENDING and status != "finished":
+            continue
+        result.append(Question(id=dim.value, prompt=prompt, options=(*choices, "depends")))
     return result
 
 
@@ -101,10 +107,17 @@ def suggest_question(status: Status, answered: dict[str, list[str]]) -> str | No
     if "ending" in answered.get("liked", []) + answered.get("disliked", []):
         return "ending" if "ending" not in answered and status == "finished" else None
     reaction = answered["reaction"][0]
-    if reaction == "mixed":
-        return next((q for q in ("liked", "disliked") if q not in answered), None)
     if reaction == "unsure":
         return None
+    if status == "finished" and answered.get("ending") == ["ambiguous"]:
+        if Dimension.ENDING not in answered:
+            return Dimension.ENDING.value
+    for aspect in answered.get("liked", []) + answered.get("disliked", []):
+        dim = ASPECT_DIMENSIONS.get(aspect)
+        if dim and dim not in answered:
+            return dim.value
+    if reaction == "mixed":
+        return next((q for q in ("liked", "disliked") if q not in answered), None)
     target = "liked" if reaction in {"liked", "loved"} else "disliked"
     return target if target not in answered else None
 

@@ -186,6 +186,35 @@ def test_missing_or_mismatched_identity(client_factory, body):
         assert client.get("/movies/777").status_code == 502
 
 
+@pytest.mark.parametrize("recover", [True, False])
+def test_dropped_connection_retries_once(client_factory, recover):
+    calls = []
+
+    def provider(request):
+        calls.append(request.url.path)
+        if len(calls) == 1 or not recover:
+            raise httpx2.ReadError(TOKEN)
+        return httpx2.Response(200, json={"total_pages": 0, "results": []})
+
+    with client_factory(provider) as client:
+        response = client.get("/movies/search", params={"query": "Rain"})
+        assert response.status_code == (200 if recover else 502)
+        assert calls == ["/3/search/movie", "/3/search/movie"]
+        assert TOKEN not in response.text
+
+
+def test_rate_limit_is_not_retried(client_factory):
+    calls = []
+
+    def provider(request):
+        calls.append(request.url.path)
+        return httpx2.Response(429)
+
+    with client_factory(provider) as client:
+        assert client.get("/movies/777").status_code == 429
+        assert calls == ["/3/movie/777"]
+
+
 def test_timeout(client_factory):
     def timeout(request):
         raise httpx2.ReadTimeout(TOKEN)

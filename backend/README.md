@@ -54,12 +54,59 @@ Invoke-RestMethod -Uri "$api/viewings/$($view.id)"
 | GET /viewings/{viewing_id} | Read saved answers and remaining questions. A null suggested_question_id ends the guided prompts. Every question is optional. |
 | PUT /viewings/{viewing_id}/answers/{question_id} | Submit or replace choices. Send impact only for a segment. Identical choices in a different order preserve the revision. A changed answer replaces the current value and increments the revision. |
 
-A different payload with the same viewing UUID returns 409. A rewatch gets a new UUID. Answers are current values, with a revision counter. Concurrent different edits use last writer wins. Migration 0002 leaves prior manual titles unlinked. No historical answer snapshots, watch-status editing, permanent taste inferences, model calls or scheduled discovery yet.
+A different payload with the same viewing UUID returns 409. A rewatch gets a new UUID. Answers are current values with a revision counter. Migration 0002 leaves prior manual titles unlinked. Migration 0003 preserves existing answers and adds profile versioning. No historical answer snapshots, watch-status editing, trained predictions, model calls or scheduled discovery yet.
+
+## Personal memory
+
+**Try it without credentials.** Open [Swagger UI](http://127.0.0.1:8000/docs), expand **Personal memory → POST /profile/preview**, then choose **Try it out → Execute**. The included example has two viewings with conflicting pace choices and one positive response to an ambiguous ending. Change fast to slow and run again. The pacing status moves from conflicted to consistent. Preview uses the request alone, saves nothing and returns a null version. Its sample viewing IDs identify positions in the input.
+
+You can also send a short custom example.
+
+~~~json
+{
+  "viewings": [
+    {
+      "status": "finished",
+      "answers": {
+        "liked": {"choices": ["pacing"]},
+        "pacing": {"choices": ["slow"]},
+        "ending": {"choices": ["ambiguous"], "impact": "helped"}
+      }
+    }
+  ]
+}
+~~~
+
+**Use saved evidence.** Apply `uv run alembic upgrade head` to the development database first. Open a viewing's remaining questions, choose the relevant question ID and submit answers with the existing PUT route. Read `GET /profile` to see the current result, including the source viewing, question, revision, timestamp and reason. Read the source viewing to see the original response.
+
+| Dimension / question ID | Choices, ordered from low to high |
+|---|---|
+| psychological_tension | gentle, moderate, intense |
+| narrative_complexity | straightforward, layered, complex |
+| pacing | slow, steady, fast |
+| emotional_intensity | restrained, moderate, intense |
+| ending_ambiguity | resolved, partly_open, open |
+
+Each optional check-in also accepts `depends`. The ending questions require a finished viewing. Overall ratings, rewatch intent and a scene feeling such as confusion do not by themselves establish a preferred level. Liking the pacing prompts a question about which pace worked. Stopping because a film was too slow counts against that pace without implying a preference for fast films.
+
+| Operation | Effect |
+|---|---|
+| GET /profile | Recompute all five dimensions using current answers and explicit choices. |
+| PATCH /preferences/pacing with `{"choice":"fast"}` | Explicitly set the pace while retaining opposing observations. |
+| PATCH /preferences/pacing with `{"choice":null}` | Remove the correction and return to the eligible evidence. |
+| DELETE /preferences/pacing | Remove the correction and exclude all earlier answers from this dimension. Diary entries remain visible. Only answers created after the reset can contribute again. Editing an older answer does not reactivate it. |
+| DELETE /viewings/{viewing_id}/answers/{question_id} | Erase that source answer and all its contributions. The viewing and other answers remain. |
+
+For protected edits, send the version returned by `GET /profile` as `?expected_version=7` on an answer PUT/DELETE or preference PATCH/DELETE. A stale version returns 409. Reload the profile before deciding whether to reapply the edit. Without this guard, the latest accepted edit wins.
+
+Evidence count measures distinct viewings, including unclear observations. Supporting and opposing counts are relative to a selected level. When there is no selected level, inspect the individual observations. One supporting viewing is provisional, two agreeing viewings are consistent, and opposing choices remain conflicted unless you pick an explicit preference. These are rules for inspecting evidence, not calibrated probabilities. Version 1 of the rules rebuilds from the current answers on each read. The profile version advances once per changed answer, correction or effective reset.
+
+**Migration caution.** Rolling back 0003 discards the explicit corrections and forget boundaries. Use rollback tests only on disposable data. Keep the current schema when preserving a real profile.
 
 ## Backend delivery order
 
 1. **Catalogue and check-ins** — verify a search, a detail lookup, a manual viewing, a linked viewing, a rewatch and contradictory feedback. Synthetic transport tests cover this flow. Live TMDB and Neon checks need local credentials.
-2. **Evidence before inference** — add revision-aware feedback correction and deletion, then rebuild a five-dimension profile from retained observations. Prove replay cannot resurrect deleted answers.
+2. **Evidence before inference** — the five-dimension profile now replays retained observations, protects versioned edits and keeps corrections separate from the viewing diary. Test the no-save preview or the PostgreSQL integration suite.
 3. **Scoring and evaluation** — compare transparent predictions with audience baselines on eligible rows before introducing LLMs. Preserve the prediction before observing the outcome.
 4. **Agent workflows** — add the bounded gateway, three specialists, tracing, manual missions and scheduled triggers in the order specified by Slice 1. Keep the frontend deferred.
 
