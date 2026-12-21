@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, create_engine, make_url
 from sqlalchemy.exc import ArgumentError
@@ -20,6 +20,15 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     migration_database_url: SecretStr | None = None
     tmdb_read_access_token: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
+    gemini_free_only: bool = False
+    groq_free_only: bool = False
+    gemini_model: str = "gemini-3.1-flash-lite"
+    groq_model: str = "openai/gpt-oss-20b"
+    llm_daily_limit: int = Field(default=1, ge=0, le=100)
+    llm_minute_limit: int = Field(default=1, ge=0, le=10)
+    llm_max_attempts: int = Field(default=1, ge=1, le=2)
 
 
 def postgres_url(value: SecretStr) -> URL:

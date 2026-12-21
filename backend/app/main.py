@@ -8,6 +8,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeout
 from app.config.database import Settings, build_engine
 from app.repositories.profile_repository import StaleProfile
 from app.routes import (
+    gateway_routes,
     health_routes,
     movie_routes,
     prediction_routes,
@@ -23,6 +24,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         config = settings or Settings()
         engine = build_engine(config.database_url) if config.database_url else None
         app.state.engine = engine
+        app.state.settings = config
         app.state.tmdb = TmdbClient(config.tmdb_read_access_token)
         try:
             yield
@@ -33,7 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     api = FastAPI(
         title="CINEXIS",
-        version="0.4.0",
+        version="0.5.0",
         description="This product uses the TMDB API but is not endorsed or certified by TMDB.",
         lifespan=lifespan,
     )
@@ -68,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(viewing_routes.router)
     api.include_router(profile_routes.router)
     api.include_router(prediction_routes.router)
+    api.include_router(gateway_routes.router)
     return api
 
 

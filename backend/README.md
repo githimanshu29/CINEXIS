@@ -54,7 +54,7 @@ Invoke-RestMethod -Uri "$api/viewings/$($view.id)"
 | GET /viewings/{viewing_id} | Read saved answers and remaining questions. A null suggested_question_id ends the guided prompts. Every question is optional. |
 | PUT /viewings/{viewing_id}/answers/{question_id} | Submit or replace choices. Send impact only for a segment. Identical choices in a different order preserve the revision. A changed answer replaces the current value and increments the revision. |
 
-A different payload with the same viewing UUID returns 409. A rewatch gets a new UUID. Answers are current values with a revision counter. Migration 0002 leaves prior manual titles unlinked. Migration 0003 preserves existing answers and adds profile versioning. No historical answer snapshots, watch-status editing, trained predictions, model calls or scheduled discovery yet.
+A different payload with the same viewing UUID returns 409. A rewatch gets a new UUID. Answers are current values with a revision counter. Migration 0002 leaves prior manual titles unlinked. Migration 0003 preserves existing answers and adds profile versioning. Historical answer snapshots, watch-status editing and scheduled discovery are still pending.
 
 ## Personal memory
 
@@ -105,7 +105,7 @@ Evidence count measures distinct viewings, including unclear observations. Suppo
 
 ## Local scoring and audience baselines
 
-**Upgrade the development schema to 0004** with `uv run alembic upgrade head` before using saved predictions or readiness. The migration creates an empty predictions table. Rolling it back drops those records. The preview endpoints require no database, catalogue or model credentials.
+**Upgrade the development schema to 0005** with `uv run alembic upgrade head` before using readiness and saved workflows. Migration 0004 added predictions and 0005 adds the shared inference ledger. Rolling back drops the corresponding records. Preview endpoints require no database, catalogue or model credentials.
 
 In [/docs](http://127.0.0.1:8000/docs), expand **Taste scoring**. Run `POST /shortlists/preview` with its example. The first candidate matches on pacing and partially matches on tension. Its fit is 0.8333 over two of five dimensions. Change the history's preferred pace to fast and candidate 302 moves up. IDs in preview and shortlist requests are caller-supplied. These local calculations never verify IDs or fetch movie features.
 
@@ -130,12 +130,30 @@ An unknown film requires TMDB verification. Only the film lookup goes to TMDB. S
 
 The report skips missing outcomes and invalid chronology. Calibration fits a line per held-out film after three training examples with varying audience scores. Compare the two paired errors on the same films. An empty comparison returns null errors. A small or synthetic cohort demonstrates mechanics only. The personalized rating model, discovery agents and automatic ranking of a fetched catalogue remain future work.
 
+## LLM gateway
+
+From backend run `uv sync --locked` after updating dependencies. The gateway suggests one tool for a fixed fictional film brief. It cannot run a specialist, search for movies or access the diary. Movie ranking remains local.
+
+| Route | Try it in /docs |
+|---|---|
+| GET /gateway/status | Inspect provider configuration and application caps without sending anything. Eligibility does not check account billing, connectivity or current quota. |
+| POST /gateway/preview | Use `{"provider":"gemini","case":"locked_room","scenario":"success"}`. Exercises the SDK through an offline HTTP transport with a dummy credential. Also accepts groq and deepseek. |
+| POST /gateway/route | Send `{"case":"first_contact"}` for local routing. A model request requires explicit use_model true and server eligibility. |
+
+Preview scenarios include success, invalid_json, unsupported, refusal, rate_limit, exhausted and transient. The latter simulates an outage followed by a successful retry. A simulated response always has simulated=true. Cases are locked_room, first_contact, overlooked, private_context and exact_filter. The last two always stay local. No endpoint accepts free text, model names, tool instructions or credentials.
+
+**Optional live routing.** Leave both FREE_ONLY flags false unless the corresponding account has been verified to prevent all paid spending. An API key alone cannot establish this. Check [Gemini billing](https://ai.google.dev/gemini-api/docs/billing), [Gemini model pricing](https://ai.google.dev/gemini-api/docs/pricing) and [Groq account limits](https://console.groq.com/docs/rate-limits). The only eligible model IDs are `gemini-3.1-flash-lite` and `openai/gpt-oss-20b`. DeepSeek uses a fixture exclusively given its [metered pricing](https://api-docs.deepseek.com/quick_start/pricing).
+
+Use backend/.env and the names in .env.example. For a verified free-only provider, set its key and corresponding FREE_ONLY flag, migrate the database and restart. Keep the limits at 1 for a single attempt. With explicit permission to send the synthetic example, use `{"case":"locked_room","provider":"gemini","use_model":true}`. Reset the flag to false and restart after an isolated test. Never send private data to a provider.
+
+Daily and minute ceilings count reservations over rolling 24-hour and 60-second windows per provider and database. Quota from other applications is invisible. Limit zero disables live use. The default request budget is one attempt. At most two attempts are configurable, including any retry or fallback. Omitting provider allows automatic selection in Gemini then Groq order. Refusals and malformed answers stop immediately. Provider timeouts, unavailable quotas or missing accounting return a labelled local result. A blocked or failed route never reports a completed specialist. The ledger contains no prompts, raw provider messages, keys or check-in data. Dropping the ledger resets the counters, so avoid downgrades against an active account.
+
 ## Backend delivery order
 
 1. **Catalogue and check-ins** — verify a search, a detail lookup, a manual viewing, a linked viewing, a rewatch and contradictory feedback. Synthetic transport tests cover this flow. Live TMDB and Neon checks need local credentials.
 2. **Evidence before inference** — the five-dimension profile now replays retained observations, protects versioned edits and keeps corrections separate from the viewing diary. Test the no-save preview or the PostgreSQL integration suite.
 3. **Scoring and evaluation** — local fit, frozen first estimates and two audience baselines are available. The separate Ridge rating experiment remains scheduled for week 9.
-4. **Agent workflows** — add the bounded gateway, three specialists, tracing, manual missions and scheduled triggers in the order specified by Slice 1. Keep the frontend deferred.
+4. **Gateway and agent workflows** — synthetic gateway routing is available. A manual LangGraph mission and the first specialist come next. Keep the frontend deferred.
 
 ## Development checks
 

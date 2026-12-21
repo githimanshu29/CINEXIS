@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from app.config.database import DatabaseSession
+from app.models.gateway_model import Attempt
 from app.models.movie_model import Movie
 from app.models.prediction_model import Prediction
 from app.models.profile_model import ProfileState
@@ -27,6 +28,7 @@ def ready(session: DatabaseSession) -> dict[str, str]:
         .limit(0)
     )
     session.execute(select(Prediction).limit(0))
+    session.execute(select(Attempt).limit(0))
     if session.get(ProfileState, 1) is None:
         raise HTTPException(503, "Missing profile state")
     return {"status": "ready"}
