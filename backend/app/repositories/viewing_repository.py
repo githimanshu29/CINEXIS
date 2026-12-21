@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -11,7 +11,11 @@ from app.schemas.viewing_schema import ViewingCreate
 def insert_once(session: Session, data: ViewingCreate, title: str) -> None:
     stmt = (
         insert(Viewing)
-        .values(**data.model_dump(exclude={"title"}), title=title)
+        # A transaction can start before a concurrent forecast and wait for its lock.
+        # Timestamp the actual insert so a late rating cannot enter an earlier fold.
+        .values(
+            **data.model_dump(exclude={"title"}), title=title, recorded_at=func.clock_timestamp()
+        )
         .on_conflict_do_nothing(index_elements=["id"])
     )
     session.execute(stmt)

@@ -26,13 +26,14 @@ def _observations(session: Session, state: ProfileState) -> Iterator[tuple[Dimen
                 yield dim, evidence
 
 
-def _snapshot(session: Session, state: ProfileState) -> TasteProfile:
+def snapshot(session: Session, state: ProfileState) -> TasteProfile:
+    """Rebuild inside the caller's transaction while it holds the profile lock."""
     return build_profile(_observations(session, state), state.overrides, state.version)
 
 
 def read_profile(session: Session) -> TasteProfile:
     with session.begin():
-        return _snapshot(session, repository.state(session, write=False))
+        return snapshot(session, repository.state(session, write=False))
 
 
 def preview(data: PreviewRequest) -> TasteProfile:
@@ -62,7 +63,7 @@ def correct_preference(
                 changed[dim] = choice
             state.overrides = changed
             state.version += 1
-        return _snapshot(session, state)
+        return snapshot(session, state)
 
 
 def forget_preference(
@@ -70,7 +71,7 @@ def forget_preference(
 ) -> TasteProfile:
     with session.begin():
         state = repository.state(session, write=True, expected_version=expected_version)
-        current = _snapshot(session, state)
+        current = snapshot(session, state)
         if dim not in state.overrides and not current.preferences[dim].evidence:
             return current
         state.overrides = {k: v for k, v in state.overrides.items() if k != dim}
@@ -78,4 +79,4 @@ def forget_preference(
         # never reintroduce the ignored signals. Only newly created answers count.
         state.forgotten_through = {**state.forgotten_through, dim.value: state.version}
         state.version += 1
-        return _snapshot(session, state)
+        return snapshot(session, state)

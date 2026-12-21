@@ -7,7 +7,7 @@ from app.models.base import Base
 
 
 class Movie(Base):
-    """Minimal reference to a film explicitly selected for the personal viewing log."""
+    """Verified identity selected for a personal viewing or a pre-watch prediction."""
 
     __tablename__ = "movies"
 

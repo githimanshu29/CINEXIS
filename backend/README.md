@@ -103,11 +103,38 @@ Evidence count measures distinct viewings, including unclear observations. Suppo
 
 **Migration caution.** Rolling back 0003 discards the explicit corrections and forget boundaries. Use rollback tests only on disposable data. Keep the current schema when preserving a real profile.
 
+## Local scoring and audience baselines
+
+**Upgrade the development schema to 0004** with `uv run alembic upgrade head` before using saved predictions or readiness. The migration creates an empty predictions table. Rolling it back drops those records. The preview endpoints require no database, catalogue or model credentials.
+
+In [/docs](http://127.0.0.1:8000/docs), expand **Taste scoring**. Run `POST /shortlists/preview` with its example. The first candidate matches on pacing and partially matches on tension. Its fit is 0.8333 over two of five dimensions. Change the history's preferred pace to fast and candidate 302 moves up. IDs in preview and shortlist requests are caller-supplied. These local calculations never verify IDs or fetch movie features.
+
+| Endpoint | Purpose |
+|---|---|
+| POST /shortlists/preview | Supply history, candidates and optionally seen IDs, exclude IDs and limit. No writes. |
+| POST /shortlists | Supply candidates, exclude and limit. Use stored preferences and automatically remove linked viewings of any status. Manual title-only entries cannot be matched reliably. |
+| PUT /predictions/{tmdb_id} | Freeze one first-watch estimate for a selected movie. Send the same features and audience as the shortlist entry, omitting tmdb_id from the body. Pass `?expected_version=` with the shortlist profile_version for a protected first write. |
+| GET /predictions/{tmdb_id} | Inspect the historical fit, coverage, audience, versions and timestamp. Profile edits never rescore that record. |
+| POST /evaluations/audience/preview | Retrospective comparison on up to 500 unique first-watch rating pairs. The built-in synthetic example has raw MAE 1 and calibrated MAE 0. |
+| GET /evaluations/audience | Compare frozen audience ratings against later eligible first logs. Only labels recorded before each prediction can enter its calibration. |
+
+Use **self-authored or otherwise permitted** whole-film features. Use a concrete choice from the dimension table above, optionally with reliability from 0 to 1 (default 1). Omit unknown levels. An optional permitted audience average is on the 1–10 scale. A personal fit in [0,1] measures compatibility. It has no interpretation as a rating or probability. The 50-candidate maximum applies before deduplication. Identical IDs with conflicting inputs return 422. Personal matches come first, ordered by fit, then coverage. Audience-only and unscored entries follow. Smaller IDs win ties. The result contains up to five entries.
+
+For a real prediction, choose an unseen movie ID from search. The following prediction PUT body contains illustrative values.
+
+~~~json
+{"features":{"pacing":{"level":"slow","reliability":0.8}},"audience":7.4}
+~~~
+
+An unknown film requires TMDB verification. Only the film lookup goes to TMDB. Successful writes store the verified movie, feature inputs, optional audience rating and aggregate estimate. A matching retry returns the original even after viewing. Changed input, a previously logged movie without a forecast, a stale first write or an entirely unscorable request returns 409. For a meaningful outcome, log the same ID once after watching with status finished, rating and an accurate timezone-aware watched_at. Later rewatches cannot fill gaps in the first log.
+
+The report skips missing outcomes and invalid chronology. Calibration fits a line per held-out film after three training examples with varying audience scores. Compare the two paired errors on the same films. An empty comparison returns null errors. A small or synthetic cohort demonstrates mechanics only. The personalized rating model, discovery agents and automatic ranking of a fetched catalogue remain future work.
+
 ## Backend delivery order
 
 1. **Catalogue and check-ins** — verify a search, a detail lookup, a manual viewing, a linked viewing, a rewatch and contradictory feedback. Synthetic transport tests cover this flow. Live TMDB and Neon checks need local credentials.
 2. **Evidence before inference** — the five-dimension profile now replays retained observations, protects versioned edits and keeps corrections separate from the viewing diary. Test the no-save preview or the PostgreSQL integration suite.
-3. **Scoring and evaluation** — compare transparent predictions with audience baselines on eligible rows before introducing LLMs. Preserve the prediction before observing the outcome.
+3. **Scoring and evaluation** — local fit, frozen first estimates and two audience baselines are available. The separate Ridge rating experiment remains scheduled for week 9.
 4. **Agent workflows** — add the bounded gateway, three specialists, tracing, manual missions and scheduled triggers in the order specified by Slice 1. Keep the frontend deferred.
 
 ## Development checks

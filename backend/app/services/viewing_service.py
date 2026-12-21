@@ -50,6 +50,9 @@ def log_viewing(session: Session, data: ViewingCreate, catalogue: TmdbClient) ->
         if title is None:
             resolved = movie_service.details(catalogue, data.tmdb_id)
     with session.begin():
+        if data.tmdb_id is not None:
+            # Linked watches and first predictions share one ordering point.
+            profile_repository.state(session, write=True)
         if resolved is not None:
             title = movie_repository.save_once(session, resolved)
         assert title is not None  # ViewingCreate requires a title or an ID.
