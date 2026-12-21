@@ -1,23 +1,25 @@
+from datetime import UTC, datetime, timedelta
 from time import monotonic
 from uuid import UUID
 
 import psycopg
 from langgraph.checkpoint.memory import InMemorySaver
 from langsmith import tracing_context
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.agents import thriller
+from app.agents import registry, sci_fi, thriller
 from app.intelligence.scoring import rank
 from app.memory.dimensions import DIMENSIONS
 from app.orchestration import mission_graph as graph
 from app.repositories import mission_repository as repo
-from app.repositories import prediction_repository, profile_repository
+from app.repositories import prediction_repository, profile_repository, schedule_repository
 from app.schemas.mission_schema import (
     Card,
     Criteria,
     Failure,
     Film,
+    Match,
     MissionCreate,
     MissionPreview,
     MissionView,
@@ -26,7 +28,7 @@ from app.schemas.mission_schema import (
 )
 from app.schemas.profile_schema import TasteProfile
 from app.schemas.scoring_schema import Candidate, Pool
-from app.services import profile_service
+from app.services import prediction_service, profile_service
 from app.services.discovery_catalogue import DiscoveryCatalogue, FixtureCatalogue
 from app.services.tmdb import CatalogueError, TmdbClient
 
@@ -35,6 +37,12 @@ def _summary(state: dict) -> dict:
     return {
         "trace": state.get("trace", []),
         "branch": state.get("branch"),
+        "selected_agents": state.get("selected_agents", []),
+        "specialist_versions": {
+            agent: registry.REGISTRY[agent].version
+            for agent in state.get("selected_agents", [])
+            if any(s["node"] == agent for s in state.get("trace", []))
+        },
         "specialist_version": thriller.VERSION
         if any(s["node"] == "thriller" for s in state.get("trace", []))
         else None,
@@ -49,38 +57,65 @@ def _rank(
     profile: TasteProfile,
     seen: set[int],
     observations: list[Candidate],
+    now: datetime,
+    suppressed: dict[int, str] | None = None,
 ) -> dict:
     started = monotonic()
     report = _summary(state)
     rejected = dict(report["rejected"])
     notes = {c.tmdb_id: c for c in observations}
     films = {}
-    for item in state["accepted"]:
-        film = Film.model_validate(item["film"])
-        proposal = Nomination.model_validate(item["nomination"])
-        key = film.tmdb_id
-        if not graph.supported(film, proposal, spec.intent) or graph.blocked(film, spec):
-            rejected[str(key)] = "unverified"
-        else:
-            films[key] = (film, proposal)
+    inspected = [Film.model_validate(raw) for raw in state["films"]]
+    verified = {f.tmdb_id: f for f in inspected if not graph.blocked(f, spec)}
+    for raw_key, proposals in state["accepted"].items():
+        key = int(raw_key)
+        if suppressed and key in suppressed:
+            rejected[raw_key] = suppressed[key]
+            continue
+        film = verified.get(key)
+        if film is None:
+            rejected[raw_key] = "unverified"
+            continue
+        facts = registry.facts(film, list(verified.values()), spec)
+        sources = {
+            agent: refs
+            for agent, refs in proposals.items()
+            if agent in spec.selected
+            and registry.supported(agent, Nomination(tmdb_id=key, evidence=refs), facts)
+        }
+        if not registry.eligible(spec, sources):
+            rejected[raw_key] = "unverified"
+            continue
+        films[key] = (film, sources, facts)
     candidates = {k: notes.get(k) or Candidate(tmdb_id=k) for k in films}
     pool = Pool(
         candidates=list(candidates.values()),
         exclude=spec.exclude,
         limit=spec.limit,
     )
-    ranked = rank(pool, profile, seen)
+    active = spec.context is not None and now < spec.context.expires_at
+    report["context_status"] = "active" if active else ("expired" if spec.context else "absent")
+    report["context_checked_at"] = now.isoformat()
+    ranked = rank(pool, profile, seen, context=spec.context.preferences if active else None)
     rejected.update({str(k): v for k, v in ranked.excluded.items()})
     cards = []
     for movie in ranked.results:
-        film, proposal = films[movie.tmdb_id]
+        film, sources, facts = films[movie.tmdb_id]
+        evidence = list(dict.fromkeys(ref for refs in sources.values() for ref in refs))
+        if not spec.selected:
+            evidence = [f"{movie.tmdb_id}/details"]
         features = candidates[movie.tmdb_id].features
         missing = [
             dim.value for dim in DIMENSIONS if dim not in features or not features[dim].reliability
         ]
         caution = None
-        if spec.intent != "filters" and "psychological_tension" in missing:
+        if "thriller" in sources and "psychological_tension" in missing:
             caution = "Thriller genre does not establish how intense this film feels."
+        explanation = movie.explanation
+        if any(c.preference_status == "temporary" for c in movie.contributions):
+            explanation += " Includes a temporary preference."
+        if "hidden_gems" in sources:
+            explanation += " Fewer votes than the inspected median. This measures recognition only."
         cards.append(
             Card(
                 tmdb_id=film.tmdb_id,
@@ -88,15 +123,40 @@ def _rank(
                 year=film.year,
                 runtime=film.runtime,
                 language=film.language,
-                evidence=proposal.evidence,
+                evidence=evidence,
+                contributors=sources,
+                recognition=facts.comparison if "hidden_gems" in sources else None,
+                sci_fi_signals=sci_fi.signals(film, spec.sci_fi_focus)
+                if "sci_fi" in sources
+                else {},
+                contributions=[
+                    Match(**c.model_dump(exclude={"sources"})) for c in movie.contributions
+                ],
+                skipped=movie.skipped,
                 fit=movie.fit,
                 coverage=movie.coverage,
                 basis=movie.basis,
-                explanation=movie.explanation,
+                explanation=explanation,
                 unknown=missing,
                 caution=caution,
             ).model_dump(mode="json")
         )
+    signals = []
+    for signal in state.get("signals", []):
+        status = signal["status"]
+        if status == "available":
+            age = now - datetime.fromisoformat(signal["retrieved_at"])
+            if not timedelta(0) <= age < timedelta(days=1):
+                status = "stale"
+        matches = (
+            [c["tmdb_id"] for c in cards if c["tmdb_id"] in signal["ids"]]
+            if status == "available"
+            else []
+        )
+        signals.append(
+            {k: v for k, v in signal.items() if k != "ids"} | {"status": status, "matches": matches}
+        )
+    report["signals"] = signals
     step = Step(
         node="rank", action=f"{len(cards)} selected", elapsed_ms=int((monotonic() - started) * 1000)
     )
@@ -111,15 +171,15 @@ def _rank(
     return report
 
 
-def preview(data: MissionPreview) -> MissionView:
+def preview(data: MissionPreview, *, catalogue: FixtureCatalogue | None = None) -> MissionView:
     profile = profile_service.preview(data.history)
-    catalogue = FixtureCatalogue()
+    catalogue = catalogue or FixtureCatalogue()
     with tracing_context(enabled=False):
         workflow = graph.build(data, catalogue, lambda: None, InMemorySaver())
         state = workflow.invoke(
             {"trace": []}, {"configurable": {"thread_id": "preview"}}, durability="sync"
         )
-    report = _rank(data, state, profile, set(data.seen), catalogue.observations)
+    report = _rank(data, state, profile, set(data.seen), catalogue.observations, datetime.now(UTC))
     return MissionView(
         id=None,
         source="fixture",
@@ -132,9 +192,10 @@ def preview(data: MissionPreview) -> MissionView:
     )
 
 
-def _view(row) -> MissionView:
-    return MissionView(
+def view(row) -> MissionView:
+    result = MissionView(
         id=row.id,
+        scheduled_for=row.scheduled_for,
         source="tmdb",
         status=row.status,
         graph_version=row.graph_version,
@@ -145,41 +206,47 @@ def _view(row) -> MissionView:
         completed_at=row.completed_at,
         **(row.report or _summary({})),
     )
+    # Publication remains historical. Feed badges shown later must age out.
+    now = datetime.now(UTC)
+    for signal in result.signals:
+        if signal.status == "available" and (
+            signal.retrieved_at is None or now - signal.retrieved_at >= timedelta(days=1)
+        ):
+            signal.status = "stale"
+            signal.matches = []
+    return result
 
 
 def read(session: Session, key: UUID) -> MissionView:
-    return _view(repo.get(session, key))
+    return view(repo.get(session, key))
 
 
 def start(session: Session, spec: MissionCreate, client: TmdbClient) -> MissionView:
     with session.begin():
         row, created = repo.create(session, spec, graph.VERSION)
         if not created:
-            return _view(row)
-    return _run(session, spec, client, 1)
+            return view(row)
+    return execute_claim(session, spec, client, 1)
 
 
 def resume(session: Session, key: UUID, client: TmdbClient) -> MissionView:
     with session.begin():
         row = repo.get(session, key, lock=True)
+        if row.scheduled_for is not None and row.status in {"running", "paused", "retryable"}:
+            raise repo.MissionConflict("Scheduled work can only resume through the scheduler")
         if not repo.claim(session, row, graph.VERSION):
-            return _view(row)
+            return view(row)
         spec = MissionCreate(id=key, **row.spec)
         attempt = row.attempts
         fresh = row.catalogue_calls == 0
-    return _run(session, spec, client, attempt, fresh=fresh)
+    return execute_claim(session, spec, client, attempt, fresh=fresh)
 
 
 def cancel(session: Session, key: UUID) -> MissionView:
     with session.begin():
         row = repo.get(session, key, lock=True)
-        if row.status in {"running", "paused", "retryable"}:
-            running = row.status == "running"
-            row.status = "cancelled"
-            row.reason = "cancelled"
-            if not running:
-                repo.clear(session, key)
-        return _view(row)
+        repo.cancel(session, row)
+        return view(row)
 
 
 def _save_progress(session, spec, attempt, state, status, reason):
@@ -203,7 +270,11 @@ def _save_progress(session, spec, attempt, state, status, reason):
             row.report = _summary(state) | {"failures": failures}
             if status == "failed":
                 repo.clear(session, spec.id)
-        return _view(row)
+        return view(row)
+
+
+def _publication_time(session: Session) -> datetime:
+    return session.scalar(select(func.clock_timestamp()))
 
 
 def _publish(session, spec, attempt, state):
@@ -211,23 +282,33 @@ def _publish(session, spec, attempt, state):
         row = repo.get(session, spec.id, lock=True)
         repo.check(session, row, attempt)
         # Profile and linked viewings are intentionally read only at publication.
-        current = profile_repository.state(session, write=False)
+        current = profile_repository.state(session, write=True)
         profile = profile_service.snapshot(session, current)
-        ids = {item["film"]["tmdb_id"] for item in state["accepted"]}
+        ids = {int(key) for key in state["accepted"]}
         seen = prediction_repository.logged_ids(session, ids)
-        row.report = _rank(spec, state, profile, seen, spec.observations) | {
-            "failures": row.report.get("failures", [])
-        }
+        suppressed = schedule_repository.suppressed(session, ids, row.scheduled_for is not None)
+        row.report = _rank(
+            spec,
+            state,
+            profile,
+            seen,
+            spec.observations,
+            _publication_time(session),
+            suppressed,
+        ) | {"failures": row.report.get("failures", [])}
+        prediction_service.freeze_shortlist(
+            session, row.report["results"], spec.observations, profile
+        )
         repo.check(session, row, attempt)
         row.status = "completed"
         row.reason = None if row.report["results"] else "no_verified_matches"
         row.completed_at = func.clock_timestamp()
         repo.clear(session, spec.id)
         session.flush()
-        return _view(row)
+        return view(row)
 
 
-def _run(
+def execute_claim(
     session: Session, spec: MissionCreate, client: TmdbClient, attempt: int, *, fresh: bool = True
 ) -> MissionView:
     config = {"configurable": {"thread_id": str(spec.id)}, "recursion_limit": 32}
@@ -261,6 +342,8 @@ def _run(
         return _publish(session, spec, attempt, state)
     except CatalogueError as exc:
         return _save_progress(session, spec, attempt, state, "retryable", f"catalogue_{exc.status}")
+    except repo.SchedulePaused:
+        return _save_progress(session, spec, attempt, state, "retryable", "schedule_paused")
     except repo.Stopped as exc:
         return _save_progress(session, spec, attempt, state, "failed", str(exc))
     except psycopg.Error:

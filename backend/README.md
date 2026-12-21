@@ -105,7 +105,7 @@ Evidence count measures distinct viewings, including unclear observations. Suppo
 
 ## Local scoring and audience baselines
 
-**Upgrade the development schema to 0006** with `uv run alembic upgrade head` before using readiness and saved workflows. Migration 0004 added predictions, 0005 added the shared inference ledger and 0006 adds missions and LangGraph checkpoints. Rolling back drops the corresponding records. Preview endpoints require no database, catalogue or model credentials.
+**Upgrade the development schema to 0008** with `uv run alembic upgrade head` before using readiness and saved workflows. Migration 0004 added predictions, 0005 added the shared inference ledger, 0006 added missions and LangGraph checkpoints, 0007 added scheduling and recommendation events and 0008 adds corrections and the discovery diary. Rolling back drops the corresponding records. Preview endpoints require no database, catalogue or model credentials.
 
 In [/docs](http://127.0.0.1:8000/docs), expand **Taste scoring**. Run `POST /shortlists/preview` with its example. The first candidate matches on pacing and partially matches on tension. Its fit is 0.8333 over two of five dimensions. Change the history's preferred pace to fast and candidate 302 moves up. IDs in preview and shortlist requests are caller-supplied. These local calculations never verify IDs or fetch movie features.
 
@@ -116,7 +116,7 @@ In [/docs](http://127.0.0.1:8000/docs), expand **Taste scoring**. Run `POST /sho
 | PUT /predictions/{tmdb_id} | Freeze one first-watch estimate for a selected movie. Send the same features and audience as the shortlist entry, omitting tmdb_id from the body. Pass `?expected_version=` with the shortlist profile_version for a protected first write. |
 | GET /predictions/{tmdb_id} | Inspect the historical fit, coverage, audience, versions and timestamp. Profile edits never rescore that record. |
 | POST /evaluations/audience/preview | Retrospective comparison on up to 500 unique first-watch rating pairs. The built-in synthetic example has raw MAE 1 and calibrated MAE 0. |
-| GET /evaluations/audience | Compare frozen audience ratings against later eligible first logs. Only labels recorded before each prediction can enter its calibration. |
+| GET /evaluations/audience | Compare frozen audience ratings against later eligible first logs. Only labels available before each prediction can enter its calibration. |
 
 Use **self-authored or otherwise permitted** whole-film features. Use a concrete choice from the dimension table above, optionally with reliability from 0 to 1 (default 1). Omit unknown levels. An optional permitted audience average is on the 1–10 scale. A personal fit in [0,1] measures compatibility. It has no interpretation as a rating or probability. The 50-candidate maximum applies before deduplication. Identical IDs with conflicting inputs return 422. Personal matches come first, ordered by fit, then coverage. Audience-only and unscored entries follow. Smaller IDs win ties. The result contains up to five entries.
 
@@ -128,7 +128,19 @@ For a real prediction, choose an unseen movie ID from search. The following pred
 
 An unknown film requires TMDB verification. Only the film lookup goes to TMDB. Successful writes store the verified movie, feature inputs, optional audience rating and aggregate estimate. A matching retry returns the original even after viewing. Changed input, a previously logged movie without a forecast, a stale first write or an entirely unscorable request returns 409. For a meaningful outcome, log the same ID once after watching with status finished, rating and an accurate timezone-aware watched_at. Later rewatches cannot fill gaps in the first log.
 
-The report skips missing outcomes and invalid chronology. Calibration fits a line per held-out film after three training examples with varying audience scores. Compare the two paired errors on the same films. An empty comparison returns null errors. A small or synthetic cohort demonstrates mechanics only. The personalized rating model, discovery agents and automatic ranking of a fetched catalogue remain future work.
+The report skips missing outcomes and invalid chronology. Calibration fits a line per held-out film after three training examples with varying audience scores. Compare the two paired errors on the same films. An empty comparison returns null errors. A small or synthetic cohort demonstrates mechanics only. The separate Ridge experiment uses compatibility measured by the existing scorer.
+
+### Evaluate personal rating estimates
+
+Run `uv sync --locked` in backend. API 0.9.0 adds a read-only scikit-learn experiment. Use migration 0008 with API 0.10.0.
+
+| Entry point | Data and behaviour |
+|---|---|
+| POST /evaluations/ridge/preview | Up to 40 distinct first watches on a 1–10 scale. The Swagger example runs without PostgreSQL. The retrospective split rebuilds taste without the evaluated film. |
+| GET /evaluations/ridge | Expanding time prefixes on frozen estimates and first linked logs. No current profile, new predictions or model writes. |
+| `uv run --locked python -m app.evaluation` | Prints a synthetic rating report and ten development retrieval comparisons as JSON. No network, credentials, personal history or reserved evaluation cases. |
+
+Read the [fixed comparison rules](app/evaluation/PROTOCOL.md) and [development results](app/evaluation/DEVELOPMENT.md). Compare paired MAEs on identical targets. Missing evidence yields null forecasts with skip reasons. The ledger contains no frozen zero-shot LLM ratings. No provider is called. Evaluation never changes live ranking.
 
 ## LLM gateway
 
@@ -160,7 +172,7 @@ Run `uv sync --locked` from backend. In [/docs](http://127.0.0.1:8000/docs) open
 | POST /missions/{id}/resume | Continue a paused, retryable or expired mission. Concurrent active resume returns 409. |
 | POST /missions/{id}/cancel | Prevent further tool calls and publication. An in-flight HTTP request may still finish. Terminal requests return the stored report. |
 
-For a saved mission configure TMDB and a dedicated PostgreSQL database. Apply migration 0006 first. This migration owns the tables missions, checkpoints, checkpoint_blobs, checkpoint_writes and checkpoint_migrations in the application schema. Use a separate schema if another application already owns those names. A downgrade removes those tables and recovery history.
+For a saved mission configure TMDB and a dedicated PostgreSQL database. Apply all migrations through 0008 first. Migration 0006 introduced the checkpoint tables. Migration 0006 owns the tables missions, checkpoints, checkpoint_blobs, checkpoint_writes and checkpoint_migrations in the application schema. Use a separate schema if another application already owns those names. A downgrade removes those tables and recovery history.
 
 To try recovery, generate an ID with `[guid]::NewGuid()` in PowerShell. Replace the example UUID below and submit to POST /missions. When status is paused, restart the API and call the resume endpoint with the same UUID. A nonempty discovery page allows a pause before the first details request. Inspect the trace for one search. An empty page completes immediately.
 
@@ -175,18 +187,79 @@ To try recovery, generate an ID with `[guid]::NewGuid()` in PowerShell. Replace 
 }
 ~~~
 
-**Intent** accepts filters, thriller or investigation. Filters skips the specialist. Thriller requires a verified Thriller genre. Investigation additionally requires a supported investigation keyword. Year bounds and maximum runtime are inclusive. Missing evidence for a requested constraint excludes the film. Send an exclude list of IDs or limit from 1 to 5. The optional observations array uses the existing shortlist candidate format. It can enrich verified matches with permitted self-authored features or audience ratings. It cannot nominate films.
+**Intent** accepts filters, thriller, investigation or specialists. Filters bypasses all policies. Thriller requires a verified Thriller genre. Investigation additionally requires a supported investigation keyword. Year bounds and maximum runtime are inclusive. Missing evidence for a requested constraint excludes the film. Send an exclude list of IDs or limit from 1 to 5. The optional observations array uses the existing shortlist candidate format. It can enrich verified matches with permitted self-authored features or audience ratings. It cannot nominate films.
 
-The workflow reads a single [TMDB Discover](https://developer.themoviedb.org/reference/discover-movie) page and inspects up to nine distinct non-excluded IDs. All calls including retries draw from a budget of 12 across three execution attempts. Each attempt has a 90-second deadline checked before calls and publication. TMDB errors can leave a retryable mission. There is no automatic background runner. Inspect status and reason even on HTTP 200. Completed reports store the ranking at publication. They never create diary entries or first-watch prediction records. Use the prediction endpoint separately to enter the audience evaluation.
+The workflow reads a single [TMDB Discover](https://developer.themoviedb.org/reference/discover-movie) page and inspects up to nine distinct non-excluded IDs. All calls including retries draw from a budget of 12 across three execution attempts. Each attempt has a 90-second deadline checked before calls and publication. TMDB errors can leave a retryable mission. Scheduled execution requires the separate local tick command. Inspect status and reason even on HTTP 200. Completed reports store the ranking at publication. Since API 0.10.0 publication also freezes eligible first forecasts in the same transaction. Display, watching and feedback remain explicit.
 
-This milestone uses structured controls, deterministic routing, one rule-based Thriller specialist and local scoring. It does not send a prompt, profile or check-in to a model. TMDB receives only discovery parameters and detail IDs. Genre alone cannot identify a person's desired pace or a movie's tension level. An unscored item remains labelled. The results are bounded by page coverage and keyword availability.
+### Selecting specialists and temporary preferences
+
+Try this fictional example in POST /missions/preview. For a saved request use observations instead of preview history and seen. Saved missions read your profile and linked watches at publication.
+
+~~~json
+{
+  "agents": ["thriller", "sci_fi", "hidden_gems"],
+  "max_runtime": 120,
+  "history": {"viewings": [{"status":"finished","answers":{"pacing":{"choices":["slow"]}}}]}
+}
+~~~
+
+Glass Ledger receives three endorsements and one pacing comparison. Each movie has one fit score. The contributors map lists verified references per agent, while contributions and skipped explain the actual scoring arithmetic. specialist_versions records only executed policies.
+
+- Without agents or intent the default is Thriller. Providing agents defaults to specialists, where any selected policy can nominate a film. Select one to three distinct names. The filters intent conflicts with agent selection.
+- Explicit thriller or investigation intent requires Thriller support even when other agents agree. Optional sci_fi_focus requires Sci-Fi support and a matching keyword. Choose speculation, relationships, world_building or spectacle. A Sci-Fi genre alone supports only a general Sci-Fi request.
+- Hidden Gems compares positive vote counts for at least three unique films passing the common detail filters before seen suppression and specialist decisions. Only counts strictly below the median qualify. The reference is this small inspected pool. Votes provide no evidence of personal fit, obscurity across the full catalogue or quality.
+- To try a temporary override add `"context":{"preferences":{"pacing":"fast"},"expires_at":"2031-06-01T18:30:00Z"}` using a future timestamp with a timezone. It applies only to this mission before the cutoff. At or after expiry the scorer uses the current profile. Expiry does not erase historical inputs or reports. Context never updates the profile.
+- Graph manual-2 inspects the pool before evaluating specialists. Existing completed reports remain readable. Finish any manual-1 runs on their original version before updating. Resuming incompatible saved work returns 409. Scheduled discovery and the updated mission reads require migration 0008.
+
+This milestone uses structured controls, deterministic routing, three rule-based specialists and local scoring. It does not send a prompt, profile or check-in to a model. TMDB receives only discovery parameters and detail IDs. Genre alone cannot identify a person's desired pace or a movie's tension level. An unscored item remains labelled. The results are bounded by page coverage and keyword availability.
+
+## Local scheduled discovery
+
+The scheduler is off by default. Run `uv sync --locked` and `uv run alembic upgrade head` in backend against a dedicated development database. Both the API and job read backend/.env. Keep the API on localhost. The job needs PostgreSQL and a TMDB read token for saved discovery. It never invokes a language model.
+
+1. Read GET /autonomy. PUT /autonomy replaces the configuration using the current revision. This example enables daily discovery at 19:00 in India on a fresh database.
+
+~~~json
+{
+  "revision": 0,
+  "settings": {
+    "enabled": true,
+    "timezone": "Asia/Kolkata",
+    "local_time": "19:00",
+    "mission": {"agents":["thriller","sci_fi","hidden_gems"],"max_runtime":120}
+  }
+}
+~~~
+
+2. From backend, run `uv run --locked python -m app.scheduling` for one due check or add `--watch` to repeat checks every minute. Stop with Ctrl+C. Alternatively use Windows Task Scheduler to start the absolute path of backend/.venv/Scripts/python.exe with arguments `-m app.scheduling` and the backend folder as Start in. Repeat every five minutes. Update the paths after renaming the project. The API process can be stopped. The computer must be running.
+3. GET /autonomy shows the UTC cursor and latest scheduled mission ID. GET /autonomy/latest returns the last completed automatic report. Run Now uses POST /missions with the mission object and a new client UUID. It works while automation is paused and leaves the cursor alone. Cancel either kind with POST /missions/{id}/cancel.
+4. To pause or resume, PUT the current revision and full settings with paused true or false. Save the revision from the response. A stale edit returns 409. Set enabled and paused both false to disable. Replacing the schedule or template cancels unfinished automatic work and plans the next future slot. For weekly runs add `"frequency":"weekly","weekday":0` for Monday through 6 for Sunday.
+5. POST /missions/{id}/events with `{"kind":"shown","tmdb_id":301}` only when that film from the published results actually appears. Use the real returned ID. Dismissed films (kind dismissed) are suppressed in both modes. Shown films are suppressed only in scheduled results. These records persist. GET /activity/daily accepts an optional YYYY-MM-DD day in the configured timezone. It counts missions started that day, their current outcomes and lifetime reservations, and events recorded that day.
+
+A missed series becomes one latest due slot. A retry for older work yields to a newer due slot. A pause can stop the next reservation or publication. An in-flight HTTP request may finish. Only scheduler checks can resume scheduled work. The three-attempt and twelve-call limits still apply. A repeated daylight-saving time runs once at its first occurrence. A missing time moves forward by the clock gap.
+
+Optional `signals_region` in a saved mission or template, for example IN, requests [daily trending](https://developer.themoviedb.org/reference/trending-movies) globally and [now playing](https://developer.themoviedb.org/reference/movie-now-playing-list) for that region. Up to one ID per feed gets early inspection within the nine-detail limit. These two additional calls share the ordinary budget. Every candidate still needs verified details. Feed errors are labelled unavailable. After 24 hours a signal becomes stale and loses its list of matching IDs. These signals do not establish viewing availability or personal fit.
+
+## Viewing corrections and discovery diary
+
+Apply migration 0008 before running API 0.10.0. Downgrade to 0007 refuses to discard edited viewing metadata, new event data or diary rows. Back up a personal database before any migration.
+
+1. Publish a saved manual or scheduled mission. For returned movies with observations and either an audience rating or lasting personal fit, publication freezes the first available estimate per film. Temporary preferences only affect the mission ranking. Existing predictions stay fixed. Unscored films without audience data have no new forecast. Previews and old reports create none.
+2. Read `GET /missions/{id}/diary` for each card's rank, fit, coverage, first prediction available at publication, reported events and optional viewing. Reading does not mark a display. Use `POST /missions/{id}/events` with the actual returned ID and optionally a position from 1 to 5 on the first shown receipt. Repeating a shown receipt with a different position returns 409. Saved and ignored are also explicit event kinds. Neither suppresses a film by itself. Silence is unknown.
+3. After display, `PUT /missions/{id}/diary/{tmdb_id}` with `{"revision":0,"knew_before":false}` records prior familiarity. This is a full replacement. Each change returns the updated diary and increments this note's revision.
+4. Create a viewing with the same TMDB ID. Use `PATCH /viewings/{viewing_id}` with `{"revision":1,"status":"finished","rating":8.5}` to finish that watch. Include an accurate, timezone-aware watched_at for evaluation. Omitted fields stay unchanged. Null clears rating or watched_at. A new viewing UUID records a rewatch. Set check_in_dismissed true to hide remaining questions or false to restore them.
+5. A status change that invalidates existing answers returns 409. Review those answers first. Delete them explicitly or include `discard_incompatible_at_version` with the current GET /profile version to discard incompatible answers in the same edit. A stale conflicting revision requires a reload. An exact repeat is safe.
+6. On the same diary PUT send `{"revision":1,"knew_before":false,"viewing_id":"<viewing UUID>","surprise":"better","mismatch":"Quieter opening","reaction":"The ending worked."}` after replacing the placeholder. The watch must match the film and cannot predate the reported display. One watch can be attributed to one mission. Surprise accepts better, as_expected or worse. Mismatch and reaction are limited to 240 and 500 characters. Send only the current revision to clear that note and detach the watch. The viewing and events remain.
+7. Structured answers update the profile. Diary text stays out of scoring, evaluation and provider calls. The diary reads the current linked rating. Saved evaluation independently uses the first recorded log per film. After a correction, it excludes that label from training on earlier predictions. Previous values are unavailable.
+
+Review the [backend audit](SLICE-1-AUDIT.md) and [reserved results](app/evaluation/FINAL.md). The CLI still runs development examples only.
 
 ## Backend delivery order
 
 1. **Catalogue and check-ins** — verify a search, a detail lookup, a manual viewing, a linked viewing, a rewatch and contradictory feedback. Synthetic transport tests cover this flow. Live TMDB and Neon checks need local credentials.
 2. **Evidence before inference** — the five-dimension profile now replays retained observations, protects versioned edits and keeps corrections separate from the viewing diary. Test the no-save preview or the PostgreSQL integration suite.
-3. **Scoring and evaluation** — local fit, frozen first estimates and two audience baselines are available. The separate Ridge rating experiment remains scheduled for week 9.
-4. **Gateway and agent workflows** — synthetic gateway routing and a manual LangGraph discovery mission are available. Additional specialists and scheduled discovery are future work.
+3. **Scoring and evaluation** — local fit, frozen first estimates and two audience baselines are available. Ridge estimates and a development retrieval benchmark are available for offline evaluation.
+4. **Gateway and agent workflows** — synthetic gateway routing and a manual LangGraph discovery mission are available. Opt-in local scheduled discovery uses the same mission execution service.
 
 ## Development checks
 

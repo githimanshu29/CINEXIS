@@ -141,3 +141,34 @@ def test_viewing_during_catalogue_lookup_blocks_late_prediction(api):
             release.set()
         assert future.result().status_code == 409
     assert api.get("/predictions/52").status_code == 404
+
+
+def test_ridge_replays_frozen_inputs_without_rebuilding_from_today(api):
+    assert api.get("/evaluations/ridge").raise_for_status().json()["raw_count"] == 0
+    api.patch("/preferences/pacing", json={"choice": "slow"}).raise_for_status()
+    for i in range(1, 9):
+        pace = "slow" if i % 2 else "fast"
+        body = {"audience": i + 1, "features": {"pacing": {"level": pace}}}
+        api.put(f"/predictions/{i}", json=body).raise_for_status()
+        if i == 8:
+            continue
+        if i == 7:
+            api.post("/viewings", json={"tmdb_id": i, "status": "stopped"}).raise_for_status()
+        api.post(
+            "/viewings",
+            json={
+                "tmdb_id": i,
+                "status": "finished",
+                "rating": i + 2,
+                "watched_at": datetime.now(UTC).isoformat(),
+            },
+        ).raise_for_status()
+    result = api.get("/evaluations/ridge").raise_for_status().json()
+    assert result["protocol"] == "as_of_prediction"
+    assert result["skipped"] == {"7": "unfinished", "8": "no_viewing"}
+    assert [r["ridge_train_count"] for r in result["rows"]] == list(range(6))
+    assert result["paired_count"] == 1 and result["rows"][-1]["fit"] == 0
+    assert result["rows"][-1]["ridge"] is not None
+    api.patch("/preferences/pacing", json={"choice": "fast"}).raise_for_status()
+    assert api.get("/evaluations/ridge").json() == result
+    assert api.get("/evaluations/audience").json()["raw_mae"] == result["raw_mae"]

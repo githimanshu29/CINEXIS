@@ -1,24 +1,27 @@
 """Only public catalogue projections and tool progress belong in a checkpoint."""
 
+from datetime import UTC, datetime
 from time import monotonic
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
-from app.agents import thriller
-from app.schemas.mission_schema import Criteria, Film, Nomination, Step
+from app.agents import registry
+from app.schemas.mission_schema import Criteria, Film, MissionCreate, Step
 from app.services.discovery_catalogue import MAX_DETAILS, valid_id
 from app.services.tmdb import CatalogueError
 
-VERSION = "manual-1"
+VERSION = "manual-2"
 
 
 class State(TypedDict, total=False):
     branch: str
     pending: list[int]
-    film: dict | None
-    accepted: list[dict]
+    signals: list[dict]
+    films: list[dict]
+    accepted: dict[str, dict]
+    selected_agents: list[str]
     rejected: dict[str, str]
     trace: list[dict]
 
@@ -37,23 +40,6 @@ def blocked(film: Film, spec: Criteria) -> str | None:
     return None
 
 
-def supported(film: Film, nomination: Nomination, intent: str) -> bool:
-    if nomination.tmdb_id != film.tmdb_id:
-        return False
-    if intent == "filters":
-        return nomination.evidence == [f"{film.tmdb_id}/details"]
-    if not film.thriller or nomination.evidence[:1] != [f"{film.tmdb_id}/genre/53"]:
-        return False
-    if intent == "thriller":
-        return len(nomination.evidence) == 1
-    allowed = {
-        f"{film.tmdb_id}/keyword/{key}"
-        for key, name in film.keywords.items()
-        if name in thriller.INVESTIGATION and key.isdecimal() and int(key) > 0
-    }
-    return len(nomination.evidence) == 2 and nomination.evidence[1] in allowed
-
-
 def build(spec: Criteria, catalogue, before_call, saver, *, pause: bool = False):
     def trace(state, name, action, start, key=None):
         item = Step(
@@ -63,20 +49,56 @@ def build(spec: Criteria, catalogue, before_call, saver, *, pause: bool = False)
 
     def route(state):
         start = monotonic()
-        branch = "direct" if spec.intent == "filters" else "thriller"
-        return {"branch": branch, "trace": trace(state, "route", branch, start)}
+        branch = (
+            "direct"
+            if not spec.selected
+            else ("thriller" if spec.selected == ["thriller"] else "specialists")
+        )
+        return {
+            "branch": branch,
+            "selected_agents": spec.selected,
+            "trace": trace(state, "route", branch, start),
+        }
 
     def search(state):
         start = monotonic()
         before_call()
         ids = catalogue.search(spec)
+        signals = []
+        tips = []
+        if isinstance(spec, MissionCreate) and spec.signals_region:
+            for feed in ("trending", "now_playing"):
+                before_call()
+                try:
+                    matches = catalogue.feed(feed, spec.signals_region)
+                    retrieved = datetime.now(UTC).isoformat()
+                except CatalogueError:
+                    matches = []
+                    retrieved = None
+                signals.append(
+                    {
+                        "feed": feed,
+                        "region": spec.signals_region if feed == "now_playing" else None,
+                        "retrieved_at": retrieved,
+                        "status": "available" if retrieved else "unavailable",
+                        "ids": matches,
+                    }
+                )
+                # Reserve at most one early inspection per feed. Common verification still applies.
+                for key in matches:
+                    if key not in spec.exclude and key not in tips:
+                        tips.append(key)
+                        break
+        ids = [*tips, *ids]
         unique = dict.fromkeys(i for i in ids if valid_id(i))
         rejected = {str(i): "excluded" for i in unique if i in spec.exclude}
         pending = [i for i in unique if i not in spec.exclude][:MAX_DETAILS]
         return {
             "pending": pending,
+            "signals": signals,
             "rejected": rejected,
-            "accepted": [],
+            "films": [],
+            "accepted": {},
             "trace": trace(state, "search", f"{len(pending)} candidates", start),
         }
 
@@ -87,7 +109,9 @@ def build(spec: Criteria, catalogue, before_call, saver, *, pause: bool = False)
         reason = "invalid_details"
         film = None
         try:
-            row = catalogue.details(key, keywords=spec.intent == "investigation")
+            row = catalogue.details(
+                key, keywords=spec.intent == "investigation" or "sci_fi" in spec.selected
+            )
             if row is not None and row.tmdb_id == key:
                 reason = blocked(row, spec)
                 if not reason:
@@ -99,52 +123,73 @@ def build(spec: Criteria, catalogue, before_call, saver, *, pause: bool = False)
                 raise
             reason = "not_found"
         return {
-            "film": film,
+            "films": [*state["films"], film] if film else state["films"],
             "pending": state["pending"][1:],
             "rejected": state["rejected"] | ({str(key): reason} if reason else {}),
             "trace": trace(state, "inspect", reason or "verified", start, key),
         }
 
     def judge(state):
-        start = monotonic()
-        film = Film.model_validate(state["film"])
-        if state["branch"] == "direct":
-            nomination = Nomination(tmdb_id=film.tmdb_id, evidence=[f"{film.tmdb_id}/details"])
-        else:
-            nomination = thriller.propose(film, investigate=spec.intent == "investigation")
-        if nomination is None:
-            reason = "missing_investigation_evidence" if film.thriller else "wrong_genre"
-        elif not supported(film, nomination, spec.intent):
-            reason = "unsupported_evidence"
-        else:
-            reason = None
-        patch = {"trace": trace(state, state["branch"], reason or "accepted", start, film.tmdb_id)}
-        if reason:
-            patch["rejected"] = state["rejected"] | {str(film.tmdb_id): reason}
-        else:
-            patch["accepted"] = [
-                *state["accepted"],
-                {"film": state["film"], "nomination": nomination.model_dump()},
-            ]
-        return patch
+        pool = [Film.model_validate(raw) for raw in state["films"]]
+        accepted = {}
+        rejected = dict(state["rejected"])
+        steps = []
+        for film in pool:
+            key = str(film.tmdb_id)
+            if not spec.selected:
+                accepted[key] = {}
+                steps.append(
+                    Step(
+                        node="direct", action="accepted", tmdb_id=film.tmdb_id, elapsed_ms=0
+                    ).model_dump()
+                )
+                continue
+            facts = registry.facts(film, pool, spec)
+            sources = {}
+            reasons = {}
+            for agent in spec.selected:
+                start = monotonic()
+                action, refs = registry.evaluate(agent, facts)
+                if refs:
+                    sources[agent] = refs
+                reasons[agent] = action
+                steps.append(
+                    Step(
+                        node=agent,
+                        action=action,
+                        tmdb_id=film.tmdb_id,
+                        elapsed_ms=int((monotonic() - start) * 1000),
+                    ).model_dump()
+                )
+            if registry.eligible(spec, sources):
+                accepted[key] = sources
+            elif spec.intent in ("investigation", "thriller") and "thriller" not in sources:
+                rejected[key] = reasons["thriller"]
+            elif spec.sci_fi_focus and "sci_fi" not in sources:
+                rejected[key] = reasons["sci_fi"]
+            else:
+                rejected[key] = (
+                    next(iter(reasons.values())) if len(reasons) == 1 else "no_verified_support"
+                )
+        return {"trace": [*state["trace"], *steps], "accepted": accepted, "rejected": rejected}
 
-    def next_detail(state):
-        return "inspect" if state["pending"] else END
+    def after_inspect(state):
+        if state["pending"]:
+            return "inspect"
+        return state["branch"] if state["films"] else END
 
     graph = StateGraph(State)
     graph.add_node("route", route)
     graph.add_node("search", search)
     graph.add_node("inspect", inspect)
-    graph.add_node("thriller", judge)
-    graph.add_node("direct", judge)
+    branches = ["direct", "thriller", "specialists"]
+    for name in branches:
+        graph.add_node(name, judge)
+        graph.add_edge(name, END)
     graph.add_edge(START, "route")
     graph.add_edge("route", "search")
-    graph.add_conditional_edges("search", next_detail, ["inspect", END])
     graph.add_conditional_edges(
-        "inspect",
-        lambda s: s["branch"] if s["film"] else next_detail(s),
-        ["direct", "thriller", "inspect", END],
+        "search", lambda state: "inspect" if state["pending"] else END, ["inspect", END]
     )
-    for name in ("direct", "thriller"):
-        graph.add_conditional_edges(name, next_detail, ["inspect", END])
+    graph.add_conditional_edges("inspect", after_inspect, ["inspect", *branches, END])
     return graph.compile(checkpointer=saver, interrupt_before=["inspect"] if pause else None)

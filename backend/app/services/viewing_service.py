@@ -1,13 +1,20 @@
 from uuid import UUID
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.viewing_model import Answer, Viewing
-from app.repositories import movie_repository, profile_repository
+from app.repositories import diary_repository, movie_repository, profile_repository
 from app.repositories import viewing_repository as repository
-from app.schemas.viewing_schema import AnswerInput, ViewingCreate, ViewingResponse, ViewingSummary
+from app.schemas.viewing_schema import (
+    AnswerInput,
+    ViewingCreate,
+    ViewingEdit,
+    ViewingResponse,
+    ViewingSummary,
+)
 from app.services import movie_service
-from app.services.check_in import questions, suggest_question, validate_answer
+from app.services.check_in import InvalidAnswer, questions, suggest_question, validate_answer
 from app.services.tmdb import TmdbClient
 
 
@@ -32,8 +39,12 @@ def _response(session: Session, viewing: Viewing) -> ViewingResponse:
     return ViewingResponse(
         **ViewingSummary.model_validate(viewing).model_dump(),
         answers=answers,
-        suggested_question_id=suggest_question(viewing.status, answered),
-        remaining_questions=[q for q in questions(viewing.status) if q.id not in answered],
+        suggested_question_id=None
+        if viewing.check_in_dismissed
+        else suggest_question(viewing.status, answered),
+        remaining_questions=[]
+        if viewing.check_in_dismissed
+        else [q for q in questions(viewing.status) if q.id not in answered],
     )
 
 
@@ -61,6 +72,54 @@ def log_viewing(session: Session, data: ViewingCreate, catalogue: TmdbClient) ->
         expected = data.model_dump() | {"title": title}
         if any(getattr(viewing, key) != value for key, value in expected.items()):
             raise ViewingConflict
+        return _response(session, viewing)
+
+
+def edit(session: Session, viewing_id: UUID, data: ViewingEdit) -> ViewingResponse:
+    changes = data.model_dump(
+        exclude_unset=True, exclude={"revision", "discard_incompatible_at_version"}
+    )
+    with session.begin():
+        state = profile_repository.state(session, write=True)
+        viewing = _load(session, viewing_id, lock=True)
+        changed = {k: v for k, v in changes.items() if getattr(viewing, k) != v}
+        if not changed:
+            return _response(session, viewing)
+        if viewing.revision != data.revision:
+            raise ViewingConflict("Viewing changed. Reload before editing.")
+        if changed.get("watched_at"):
+            note = diary_repository.linked(session, viewing_id)
+            if (
+                note
+                and changed["watched_at"]
+                < diary_repository.shown(session, note.mission_id, note.tmdb_id).recorded_at
+            ):
+                raise ViewingConflict(
+                    "Detach the diary link before moving the watch before its display"
+                )
+        if "status" in changed:
+            invalid = []
+            for existing in repository.answers(session, viewing_id):
+                answer = AnswerInput(choices=existing.choices, impact=existing.impact)
+                try:
+                    validate_answer(changed["status"], existing.question_id, answer)
+                except InvalidAnswer:
+                    invalid.append(existing)
+            if invalid:
+                if data.discard_incompatible_at_version != state.version:
+                    names = ", ".join(a.question_id for a in invalid)
+                    raise ViewingConflict(
+                        f"Review incompatible answers ({names}). Remove them or confirm discard_incompatible_at_version with the current profile version."
+                    )
+                for existing in invalid:
+                    session.delete(existing)
+                state.version += 1
+        for name, value in changed.items():
+            setattr(viewing, name, value)
+        if changed.keys() & {"rating", "watched_at", "status"}:
+            viewing.outcome_updated_at = func.clock_timestamp()
+        viewing.revision += 1
+        session.flush()
         return _response(session, viewing)
 
 

@@ -1,7 +1,15 @@
 from alembic import context
 
 from app.config.database import Settings, build_engine, postgres_url
-from app.models import gateway_model, mission_model, prediction_model, profile_model, viewing_model  # noqa: F401 -- register mapped tables
+from app.models import (  # noqa: F401 -- register all mapped tables before comparing schemas
+    diary_model,
+    gateway_model,
+    mission_model,
+    prediction_model,
+    profile_model,
+    schedule_model,
+    viewing_model,
+)
 from app.models.base import Base
 
 settings = Settings()

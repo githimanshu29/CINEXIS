@@ -40,6 +40,12 @@ class Retrospective(Input):
 class Outcome(RatingPair):
     predicted_at: datetime
     recorded_at: datetime | None
+    outcome_updated_at: datetime | None = None
+
+    @property
+    def available_at(self) -> datetime | None:
+        return self.outcome_updated_at or self.recorded_at
+
     watched_at: datetime | None
     status: str | None
 

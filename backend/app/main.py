@@ -9,6 +9,8 @@ from app.config.database import Settings, build_engine
 from app.repositories.mission_repository import MissingMission, MissionConflict
 from app.repositories.profile_repository import StaleProfile
 from app.routes import (
+    autonomy_routes,
+    diary_routes,
     gateway_routes,
     health_routes,
     mission_routes,
@@ -37,7 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     api = FastAPI(
         title="CINEXIS",
-        version="0.6.0",
+        version="0.10.0",
         description="This product uses the TMDB API but is not endorsed or certified by TMDB.",
         lifespan=lifespan,
     )
@@ -82,6 +84,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(prediction_routes.router)
     api.include_router(gateway_routes.router)
     api.include_router(mission_routes.router)
+    api.include_router(autonomy_routes.router)
+    api.include_router(diary_routes.router)
     return api
 
 

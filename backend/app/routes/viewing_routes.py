@@ -15,6 +15,7 @@ def preview_questions(status: Status) -> list[Question]:
 
 router.post("/viewings")(controller.create_viewing)
 router.get("/viewings")(controller.list_viewings)
+router.patch("/viewings/{viewing_id}")(controller.edit_viewing)
 router.get("/viewings/{viewing_id}")(controller.get_viewing)
 router.put("/viewings/{viewing_id}/answers/{question_id}")(controller.put_answer)
 router.delete("/viewings/{viewing_id}/answers/{question_id}")(controller.delete_answer)

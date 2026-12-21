@@ -1,0 +1,215 @@
+[
+  {
+    "id": "H01",
+    "rubric": "English through 2006. Reward all exact matches.",
+    "request": {
+      "intent": "filters",
+      "original_language": "en",
+      "year_to": 2006
+    },
+    "executed": [],
+    "allowed": [
+      307,
+      308
+    ],
+    "relevant": [
+      307,
+      308
+    ]
+  },
+  {
+    "id": "H02",
+    "rubric": "Pre-2010 investigation thriller without 301. Include detective subtypes.",
+    "request": {
+      "intent": "investigation",
+      "year_to": 2009,
+      "exclude": [
+        301
+      ]
+    },
+    "executed": [
+      "thriller"
+    ],
+    "allowed": [
+      307
+    ],
+    "relevant": [
+      307
+    ]
+  },
+  {
+    "id": "H03",
+    "rubric": "World-building Sci-Fi through 2010. A dystopia counts.",
+    "request": {
+      "agents": [
+        "sci_fi"
+      ],
+      "sci_fi_focus": "world_building",
+      "year_to": 2010
+    },
+    "executed": [
+      "sci_fi"
+    ],
+    "allowed": [
+      304
+    ],
+    "relevant": [
+      304
+    ]
+  },
+  {
+    "id": "H04",
+    "rubric": "Korean film. Prefer fewer votes than the local median.",
+    "request": {
+      "agents": [
+        "hidden_gems"
+      ],
+      "original_language": "ko"
+    },
+    "executed": [
+      "hidden_gems"
+    ],
+    "allowed": [
+      301,
+      304,
+      305,
+      309
+    ],
+    "relevant": [
+      301,
+      309
+    ]
+  },
+  {
+    "id": "H05",
+    "rubric": "Prefer unfamiliar English thrillers at most 115 minutes. Reward the low-vote detective.",
+    "request": {
+      "agents": [
+        "hidden_gems",
+        "thriller"
+      ],
+      "original_language": "en",
+      "max_runtime": 115
+    },
+    "executed": [
+      "hidden_gems",
+      "thriller"
+    ],
+    "allowed": [
+      302,
+      307,
+      308
+    ],
+    "relevant": [
+      307
+    ]
+  },
+  {
+    "id": "H06",
+    "rubric": "Korean sci-fi spectacle. Missing tags cannot qualify.",
+    "request": {
+      "agents": [
+        "sci_fi"
+      ],
+      "sci_fi_focus": "spectacle",
+      "original_language": "ko"
+    },
+    "executed": [
+      "sci_fi"
+    ],
+    "allowed": [],
+    "relevant": []
+  },
+  {
+    "id": "H07",
+    "rubric": "French investigations without substitutes.",
+    "request": {
+      "intent": "investigation",
+      "original_language": "fr"
+    },
+    "executed": [],
+    "allowed": [],
+    "relevant": []
+  },
+  {
+    "id": "H08",
+    "rubric": "Exclude 305. Already saw 307 and 309. Anything up to 95 minutes.",
+    "request": {
+      "intent": "filters",
+      "max_runtime": 95,
+      "exclude": [
+        305
+      ],
+      "seen": [
+        307,
+        309
+      ]
+    },
+    "executed": [],
+    "allowed": [
+      308
+    ],
+    "relevant": [
+      308
+    ]
+  },
+  {
+    "id": "H09",
+    "rubric": "Prefer time travel or first contact, no title from 2010 onward.",
+    "request": {
+      "agents": [
+        "sci_fi",
+        "hidden_gems"
+      ],
+      "year_to": 2009
+    },
+    "executed": [
+      "sci_fi",
+      "hidden_gems"
+    ],
+    "allowed": [
+      301,
+      304,
+      305,
+      307,
+      308,
+      309
+    ],
+    "relevant": [
+      301,
+      308
+    ]
+  },
+  {
+    "id": "H10",
+    "rubric": "Prefer a spectacle or relationships over a thriller, without 301.",
+    "request": {
+      "agents": [
+        "thriller",
+        "sci_fi"
+      ],
+      "exclude": [
+        301
+      ]
+    },
+    "executed": [
+      "thriller",
+      "sci_fi"
+    ],
+    "allowed": [
+      302,
+      303,
+      304,
+      305,
+      306,
+      307,
+      308,
+      309
+    ],
+    "relevant": [
+      303,
+      304,
+      308
+    ]
+  }
+]

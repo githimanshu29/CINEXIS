@@ -1,5 +1,6 @@
 """Read only the fields needed for a mission. Never forward the user's brief or notes."""
 
+from app.agents.sci_fi import KEYWORDS
 from app.agents.thriller import INVESTIGATION
 from app.schemas.mission_schema import Criteria, Film
 from app.schemas.scoring_schema import Candidate
@@ -19,8 +20,16 @@ class DiscoveryCatalogue:
 
     def search(self, spec: Criteria) -> list[int]:
         params = {"include_adult": "false", "language": "en-US", "page": 1}
-        if spec.intent != "filters":
+        if spec.intent in ("thriller", "investigation"):
             params["with_genres"] = "53"
+        elif spec.sci_fi_focus:
+            params["with_genres"] = "878"
+        elif spec.selected and "hidden_gems" not in spec.selected:
+            params["with_genres"] = "|".join(
+                g for a, g in (("thriller", "53"), ("sci_fi", "878")) if a in spec.selected
+            )
+        elif spec.selected == ["hidden_gems"]:
+            params["vote_count.gte"] = 1
         if spec.year_from:
             params["primary_release_date.gte"] = f"{spec.year_from}-01-01"
         if spec.year_to:
@@ -30,6 +39,17 @@ class DiscoveryCatalogue:
         if spec.max_runtime:
             params["with_runtime.lte"] = spec.max_runtime
         data = self.client.get("discover/movie", retry=False, **params)
+        return self._ids(data)
+
+    def feed(self, name: str, region: str) -> list[int]:
+        if name == "now_playing":
+            data = self.client.get("movie/now_playing", retry=False, region=region, page=1)
+        else:
+            data = self.client.get("trending/movie/day", retry=False)
+        return self._ids(data)
+
+    @staticmethod
+    def _ids(data: dict) -> list[int]:
         rows = data.get("results")
         if not isinstance(rows, list):
             raise CatalogueError(502, "Invalid discovery page")
@@ -51,18 +71,23 @@ class DiscoveryCatalogue:
             if not isinstance(entry, dict) or not valid_id(entry.get("id")):
                 continue
             name = (_text(entry.get("name")) or "").casefold()
-            if name in INVESTIGATION:
+            if name in INVESTIGATION or name in KEYWORDS:
                 verified[str(entry["id"])] = name
+        genre_ids = (
+            {g["id"] for g in genres if isinstance(g, dict) and valid_id(g.get("id"))}
+            if isinstance(genres, list)
+            else set()
+        )
+        votes = row.get("vote_count")
         return Film(
             tmdb_id=key,
             title=_text(row.get("title")) or _text(row.get("original_title")),
             year=_year(row.get("release_date")),
             language=row.get("original_language"),
             runtime=row.get("runtime") or None,
-            thriller=isinstance(genres, list)
-            and any(
-                isinstance(g, dict) and type(g.get("id")) is int and g["id"] == 53 for g in genres
-            ),
+            thriller=53 in genre_ids,
+            sci_fi=878 in genre_ids,
+            votes=votes if valid_id(votes) else None,
             keywords=verified,
         )
 
@@ -78,7 +103,9 @@ class FixtureCatalogue:
             language="ko",
             runtime=108,
             thriller=True,
-            keywords={"11": "detective"},
+            sci_fi=True,
+            votes=12,
+            keywords={"11": "detective", "21": "time travel"},
         ),
         302: Film(
             tmdb_id=302,
@@ -87,6 +114,7 @@ class FixtureCatalogue:
             language="en",
             runtime=115,
             thriller=True,
+            votes=800,
             keywords={"12": "investigation"},
         ),
         303: Film(
@@ -96,7 +124,9 @@ class FixtureCatalogue:
             language="en",
             runtime=142,
             thriller=True,
-            keywords={},
+            sci_fi=True,
+            votes=1300,
+            keywords={"22": "alien invasion"},
         ),
         304: Film(
             tmdb_id=304,
@@ -105,7 +135,9 @@ class FixtureCatalogue:
             language="ko",
             runtime=99,
             thriller=False,
-            keywords={},
+            sci_fi=True,
+            votes=300,
+            keywords={"23": "friendship", "24": "dystopia"},
         ),
         305: Film(
             tmdb_id=305,
@@ -114,6 +146,7 @@ class FixtureCatalogue:
             language="ko",
             runtime=95,
             thriller=True,
+            votes=100,
             keywords={},
         ),
     }
@@ -125,5 +158,5 @@ class FixtureCatalogue:
     def search(self, spec: Criteria) -> list[int]:
         return list(self.films)
 
-    def details(self, key: int, *, keywords: bool) -> Film:
+    def details(self, key: int, *, keywords: bool) -> Film | None:
         return self.films[key]

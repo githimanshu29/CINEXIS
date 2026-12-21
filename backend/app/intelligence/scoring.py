@@ -3,36 +3,40 @@
 from math import fsum
 
 from app.memory.dimensions import DIMENSIONS
-from app.schemas.profile_schema import TasteProfile
+from app.schemas.profile_schema import Dimension, TasteProfile
 from app.schemas.scoring_schema import Candidate, Contribution, Pool, ScoredMovie, Shortlist, Source
 
 SCORER_VERSION = "1"
 RELIABILITY = {"explicit": 1.0, "consistent": 1.0, "provisional": 0.5}
 
 
-def score(film: Candidate, profile: TasteProfile) -> ScoredMovie:
+def score(
+    film: Candidate, profile: TasteProfile, *, context: dict[Dimension, str] | None = None
+) -> ScoredMovie:
     terms = []
     skipped = {}
     for dim, (_, levels) in DIMENSIONS.items():
         pref = profile.preferences[dim]
         observation = film.features.get(dim)
-        if pref.preferred is None:
+        temporary = context is not None and dim in context
+        preferred = context[dim] if temporary else pref.preferred
+        if preferred is None:
             skipped[dim] = pref.status
             continue
         if observation is None:
             skipped[dim] = "missing_feature"
             continue
-        reliability = RELIABILITY[pref.status]
+        reliability = 1.0 if temporary else RELIABILITY[pref.status]
         weight = reliability * observation.reliability
         if weight == 0:
             skipped[dim] = "unreliable_feature"
             continue
-        gap = abs(levels.index(pref.preferred) - levels.index(observation.level))
+        gap = abs(levels.index(preferred) - levels.index(observation.level))
         match = 1 - gap / (len(levels) - 1)
         # An explicit correction is the source, even when earlier answers disagree.
         sources = (
             []
-            if pref.status == "explicit"
+            if temporary or pref.status == "explicit"
             else [
                 Source(viewing_id=e.viewing_id, question_id=e.question_id, revision=e.revision)
                 for e in pref.evidence
@@ -42,8 +46,8 @@ def score(film: Candidate, profile: TasteProfile) -> ScoredMovie:
         terms.append(
             Contribution(
                 dimension=dim,
-                preference_status=pref.status,
-                has_contradiction=pref.has_contradiction,
+                preference_status="temporary" if temporary else pref.status,
+                has_contradiction=False if temporary else pref.has_contradiction,
                 sources=sources,
                 preference_reliability=reliability,
                 film_reliability=observation.reliability,
@@ -91,7 +95,13 @@ def _order(movie: ScoredMovie):
     return (2, 0, 0, movie.tmdb_id)
 
 
-def rank(data: Pool, profile: TasteProfile, seen: set[int]) -> Shortlist:
+def rank(
+    data: Pool,
+    profile: TasteProfile,
+    seen: set[int],
+    *,
+    context: dict[Dimension, str] | None = None,
+) -> Shortlist:
     unique = {film.tmdb_id: film for film in data.candidates}
     blocked = set(data.exclude)
     excluded = {}
@@ -102,7 +112,7 @@ def rank(data: Pool, profile: TasteProfile, seen: set[int]) -> Shortlist:
         elif key in seen:
             excluded[key] = "already_logged"
         else:
-            results.append(score(unique[key], profile))
+            results.append(score(unique[key], profile, context=context))
     return Shortlist(
         profile_version=profile.version,
         rules_version=profile.rules_version,

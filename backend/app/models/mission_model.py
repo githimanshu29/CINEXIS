@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, String, func
+from sqlalchemy import CheckConstraint, DateTime, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -11,6 +11,7 @@ from app.models.base import Base
 class Mission(Base):
     __tablename__ = "missions"
     __table_args__ = (
+        UniqueConstraint("scheduled_for", name="mission_slot"),
         CheckConstraint(
             "status IN ('running','paused','retryable','completed','cancelled','failed')",
             name="mission_status",
@@ -20,6 +21,7 @@ class Mission(Base):
         ),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True)
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     spec: Mapped[dict] = mapped_column(JSONB)
     graph_version: Mapped[str] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(16))

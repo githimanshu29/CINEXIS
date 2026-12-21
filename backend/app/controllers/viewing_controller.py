@@ -9,6 +9,7 @@ from app.schemas.viewing_schema import (
     AnswerInput,
     ExpectedVersion,
     ViewingCreate,
+    ViewingEdit,
     ViewingResponse,
     ViewingSummary,
 )
@@ -25,6 +26,16 @@ def create_viewing(
         return viewing_service.log_viewing(session, data, catalogue)
     except viewing_service.ViewingConflict as exc:
         raise HTTPException(409, "Viewing ID already belongs to a different submission") from exc
+
+
+def edit_viewing(viewing_id: UUID, data: ViewingEdit, session: DatabaseSession) -> ViewingResponse:
+    """Correct an existing watch. Omitted fields stay unchanged. A replay requires a new ID."""
+    try:
+        return viewing_service.edit(session, viewing_id, data)
+    except viewing_service.ViewingNotFound as exc:
+        raise HTTPException(404, "Viewing not found") from exc
+    except viewing_service.ViewingConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 def list_viewings(

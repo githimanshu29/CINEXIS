@@ -4,6 +4,7 @@ from app.config.database import DatabaseSession
 from app.intelligence.baselines import evaluate
 from app.schemas.evaluation_schema import Report, Retrospective
 from app.schemas.movie_schema import TmdbId
+from app.schemas.ridge_schema import RidgePreview, RidgeReport
 from app.schemas.scoring_schema import FilmInput, Pool, PredictionView, PreviewPool, Shortlist
 from app.schemas.viewing_schema import ExpectedVersion
 from app.services import prediction_service as service
@@ -54,3 +55,16 @@ def preview_audience(data: Retrospective) -> Report:
 def audience(session: DatabaseSession) -> Report:
     """Evaluate frozen audience scores using labels available at each prediction time."""
     return service.audience_report(session)
+
+
+def preview_ridge(data: RidgePreview) -> RidgeReport:
+    """Rebuild each profile without the test film. Retrospective and read-only."""
+    try:
+        return service.ridge_preview(data)
+    except InvalidAnswer as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+def ridge(session: DatabaseSession) -> RidgeReport:
+    """Replay frozen pre-watch inputs and prior recorded outcomes only."""
+    return service.ridge_report(session)

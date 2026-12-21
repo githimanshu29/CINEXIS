@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 import psycopg
@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models.mission_model import Mission
+from app.models.schedule_model import Schedule
 from app.schemas.mission_schema import MissionCreate
 
 TIME_LIMIT = timedelta(seconds=90)
@@ -23,6 +24,10 @@ class MissingMission(Exception):
 
 
 class MissionConflict(Exception):
+    pass
+
+
+class SchedulePaused(Exception):
     pass
 
 
@@ -51,12 +56,15 @@ def get(session: Session, key: UUID, *, lock=False) -> Mission:
     return row
 
 
-def create(session: Session, spec: MissionCreate, version: str) -> tuple[Mission, bool]:
+def create(
+    session: Session, spec: MissionCreate, version: str, *, scheduled_for: datetime | None = None
+) -> tuple[Mission, bool]:
     body = spec.model_dump(mode="json", exclude={"id"})
     statement = (
         insert(Mission)
         .values(
             id=spec.id,
+            scheduled_for=scheduled_for,
             spec=body,
             graph_version=version,
             status="running",
@@ -68,7 +76,10 @@ def create(session: Session, spec: MissionCreate, version: str) -> tuple[Mission
     )
     inserted = session.scalar(statement)
     row = get(session, spec.id)
-    if row.spec != body:
+    if row.scheduled_for != scheduled_for:
+        raise MissionConflict("Mission ID belongs to another trigger")
+    # Older requests omitted the optional specialist and context fields.
+    if MissionCreate(id=spec.id, **row.spec).model_dump(exclude={"id"}, mode="json") != body:
         raise MissionConflict("Mission ID already used for a different request")
     return row, inserted is not None
 
@@ -96,6 +107,10 @@ def claim(session: Session, row: Mission, version: str) -> bool:
 def check(session: Session, row: Mission, attempt: int):
     if row.status != "running" or row.attempts != attempt:
         raise Stopped("inactive")
+    if row.scheduled_for is not None:
+        config = session.scalar(select(Schedule.settings).where(Schedule.id == 1))
+        if not config or not config.get("enabled") or config.get("paused"):
+            raise SchedulePaused()
     if session.scalar(select(func.clock_timestamp())) >= row.deadline:
         raise Stopped("deadline")
 
@@ -107,6 +122,15 @@ def reserve_call(session: Session, key: UUID, attempt: int) -> None:
         if row.catalogue_calls >= MAX_CALLS:
             raise Stopped("catalogue_budget")
         row.catalogue_calls += 1
+
+
+def cancel(session: Session, row: Mission, reason: str = "cancelled"):
+    if row.status in {"running", "paused", "retryable"}:
+        running = row.status == "running"
+        row.status = "cancelled"
+        row.reason = reason
+        if not running or session.scalar(select(func.clock_timestamp())) >= row.deadline:
+            clear(session, row.id)
 
 
 def clear(session: Session, key: UUID) -> None:

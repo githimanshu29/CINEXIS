@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, String, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, String, false, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -12,6 +12,7 @@ from app.models.movie_model import Movie
 class Viewing(Base):
     __tablename__ = "viewings"
     __table_args__ = (
+        CheckConstraint("revision >= 1", name="viewing_revision"),
         CheckConstraint("status IN ('finished', 'stopped', 'watching')", name="viewing_status"),
         CheckConstraint(
             "rating BETWEEN 1 AND 10 AND rating * 2 = floor(rating * 2)", name="rating_scale"
@@ -24,6 +25,9 @@ class Viewing(Base):
     )
     title: Mapped[str] = mapped_column(String(250))
     status: Mapped[str] = mapped_column(String(16))
+    revision: Mapped[int] = mapped_column(server_default="1")
+    outcome_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    check_in_dismissed: Mapped[bool] = mapped_column(server_default=false())
     rating: Mapped[float | None]
     watched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recorded_at: Mapped[datetime] = mapped_column(

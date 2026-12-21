@@ -2,22 +2,40 @@ from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.memory.dimensions import DIMENSIONS
 from app.schemas.movie_schema import Title
-from app.schemas.profile_schema import PreviewRequest
+from app.schemas.profile_schema import Dimension, PreviewRequest
 from app.schemas.scoring_schema import Candidate, FilmId
 from app.schemas.viewing_schema import Input
 
 Year = Annotated[int, Field(strict=True, ge=1880, le=2200)]
 Language = Annotated[str, Field(pattern=r"^[a-z]{2}$")]
 Runtime = Annotated[int, Field(strict=True, ge=1, le=1000)]
-Intent = Literal["filters", "thriller", "investigation"]
+Intent = Literal["filters", "thriller", "investigation", "specialists"]
+Agent = Literal["thriller", "sci_fi", "hidden_gems"]
+Focus = Literal["speculation", "relationships", "world_building", "spectacle"]
 Status = Literal["running", "paused", "retryable", "completed", "cancelled", "failed"]
+
+
+class TemporaryContext(Input):
+    preferences: dict[Dimension, str] = Field(min_length=1, max_length=5)
+    expires_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def valid_levels(self) -> Self:
+        for dimension, choice in self.preferences.items():
+            if choice not in DIMENSIONS[dimension][1]:
+                raise ValueError(f"Unknown context level for {dimension}")
+        return self
 
 
 class Criteria(Input):
     intent: Intent = "thriller"
+    agents: list[Agent] | None = Field(default=None, min_length=1, max_length=3)
+    sci_fi_focus: Focus | None = None
+    context: TemporaryContext | None = None
     year_from: Year | None = None
     year_to: Year | None = None
     original_language: Language | None = None
@@ -25,16 +43,44 @@ class Criteria(Input):
     exclude: list[FilmId] = Field(default_factory=list, max_length=500)
     limit: int = Field(default=5, strict=True, ge=1, le=5)
 
+    @model_validator(mode="before")
+    @classmethod
+    def infer_selection(cls, data):
+        if isinstance(data, dict) and data.get("agents") is not None and "intent" not in data:
+            return {**data, "intent": "specialists"}
+        return data
+
+    @property
+    def selected(self) -> list[Agent]:
+        if self.agents:
+            return self.agents
+        return [] if self.intent == "filters" else ["thriller"]
+
     @model_validator(mode="after")
     def consistent(self) -> Self:
+        if self.agents:
+            self.agents = sorted(self.agents)
+        if self.intent == "specialists" and not self.agents:
+            raise ValueError("Select at least one specialist")
+        if self.intent == "filters" and self.agents:
+            raise ValueError("Filters bypass specialists. Remove agents or change intent.")
+        if len(set(self.selected)) != len(self.selected):
+            raise ValueError("Select each specialist only once")
+        if self.intent in ("thriller", "investigation") and "thriller" not in self.selected:
+            raise ValueError("This intent requires the thriller specialist")
+        if self.sci_fi_focus and "sci_fi" not in self.selected:
+            raise ValueError("A sci_fi_focus requires the sci_fi specialist")
         if self.year_from and self.year_to and self.year_from > self.year_to:
             raise ValueError("year_from exceeds year_to")
         return self
 
 
-class MissionCreate(Criteria):
-    id: UUID = Field(default_factory=uuid4, description="Reuse this ID on a retry.")
-    pause_after_search: bool = Field(default=False, strict=True)
+class MissionTemplate(Criteria):
+    signals_region: str | None = Field(
+        default=None,
+        pattern=r"^[A-Z]{2}$",
+        description="Optional region for now playing. Also include the global daily trending feed.",
+    )
     observations: list[Candidate] = Field(
         default_factory=list,
         max_length=50,
@@ -46,6 +92,11 @@ class MissionCreate(Criteria):
         if len({film.tmdb_id for film in self.observations}) != len(self.observations):
             raise ValueError("Supply observations once per movie")
         return self
+
+
+class MissionCreate(MissionTemplate):
+    id: UUID = Field(default_factory=uuid4, description="Reuse this ID on a retry.")
+    pause_after_search: bool = Field(default=False, strict=True)
 
 
 class MissionPreview(Criteria):
@@ -62,7 +113,16 @@ class MissionPreview(Criteria):
                             {"status": "finished", "answers": {"pacing": {"choices": ["slow"]}}}
                         ]
                     },
-                }
+                },
+                {
+                    "agents": ["thriller", "sci_fi", "hidden_gems"],
+                    "max_runtime": 120,
+                    "history": {
+                        "viewings": [
+                            {"status": "finished", "answers": {"pacing": {"choices": ["slow"]}}}
+                        ]
+                    },
+                },
             ]
         }
     )
@@ -75,10 +135,13 @@ class Film(Input):
     language: Language | None
     runtime: Runtime | None
     thriller: bool = Field(strict=True)
+    sci_fi: bool = Field(default=False, strict=True)
+    votes: int | None = Field(default=None, strict=True, ge=1)
     keywords: dict[str, str]
 
 
 class Nomination(Input):
+    model_config = ConfigDict(revalidate_instances="always")
     tmdb_id: FilmId
     evidence: list[str]
 
@@ -90,6 +153,26 @@ class Step(BaseModel):
     elapsed_ms: int
 
 
+class Recognition(BaseModel):
+    votes: int
+    median_votes: float
+    pool_size: int
+    reference: Literal["inspected_matches_with_positive_votes"] = (
+        "inspected_matches_with_positive_votes"
+    )
+
+
+class Match(BaseModel):
+    dimension: Dimension
+    preference_status: str
+    has_contradiction: bool
+    preference_reliability: float
+    film_reliability: float
+    weight: float
+    compatibility: float
+    weighted_match: float
+
+
 class Card(BaseModel):
     tmdb_id: int
     title: str
@@ -97,6 +180,11 @@ class Card(BaseModel):
     language: str | None
     runtime: int | None
     evidence: list[str]
+    contributors: dict[Agent, list[str]] = Field(default_factory=dict)
+    recognition: Recognition | None = None
+    sci_fi_signals: dict[Focus, list[str]] = Field(default_factory=dict)
+    contributions: list[Match] = Field(default_factory=list)
+    skipped: dict[Dimension, str] = Field(default_factory=dict)
     fit: float | None
     coverage: float
     basis: str
@@ -111,7 +199,17 @@ class Failure(BaseModel):
     reason: str
 
 
+class Signal(BaseModel):
+    feed: Literal["trending", "now_playing"]
+    region: str | None
+    retrieved_at: datetime | None
+    status: Literal["available", "unavailable", "stale"]
+    matches: list[int] = Field(default_factory=list)
+
+
 class MissionView(BaseModel):
+    scheduled_for: datetime | None = None
+    signals: list[Signal] = Field(default_factory=list)
     id: UUID | None
     source: Literal["fixture", "tmdb"]
     status: Status
@@ -119,7 +217,11 @@ class MissionView(BaseModel):
     specialist_version: str | None = None
     rules_version: str | None = None
     scorer_version: str | None = None
-    branch: Literal["thriller", "direct"] | None = None
+    branch: Literal["thriller", "direct", "specialists"] | None = None
+    selected_agents: list[Agent] = Field(default_factory=list)
+    specialist_versions: dict[Agent, str] = Field(default_factory=dict)
+    context_status: Literal["absent", "expired", "active"] | None = None
+    context_checked_at: datetime | None = None
     attempts: int
     catalogue_calls: int
     trace: list[Step]

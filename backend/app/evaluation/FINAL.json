@@ -1,0 +1,481 @@
+{
+  "source": "synthetic",
+  "snapshot": "cinema-1",
+  "split": "reserved",
+  "missions": [
+    {
+      "id": "H01",
+      "rubric": "English through 2006. Reward all exact matches.",
+      "direct": {
+        "ids": [
+          307,
+          308
+        ],
+        "valid_ids": 2,
+        "hard_passes": 2,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": 1.0,
+        "relevant_hits": 2,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 29.37
+      },
+      "routed": {
+        "ids": [
+          307,
+          308
+        ],
+        "valid_ids": 2,
+        "hard_passes": 2,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": 1.0,
+        "relevant_hits": 2,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 18.843
+      },
+      "unique_to_agents": []
+    },
+    {
+      "id": "H02",
+      "rubric": "Pre-2010 investigation thriller without 301. Include detective subtypes.",
+      "direct": {
+        "ids": [
+          307
+        ],
+        "valid_ids": 1,
+        "hard_passes": 1,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": 1.0,
+        "relevant_hits": 1,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 9,
+        "external_calls": 0,
+        "elapsed_ms": 19.643
+      },
+      "routed": {
+        "ids": [
+          307
+        ],
+        "valid_ids": 1,
+        "hard_passes": 1,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [
+          "thriller"
+        ],
+        "tools_correct": true,
+        "eligible_coverage": 1.0,
+        "relevant_hits": 1,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 9,
+        "external_calls": 0,
+        "elapsed_ms": 17.887
+      },
+      "unique_to_agents": []
+    },
+    {
+      "id": "H03",
+      "rubric": "World-building Sci-Fi through 2010. A dystopia counts.",
+      "direct": {
+        "ids": [
+          304
+        ],
+        "valid_ids": 1,
+        "hard_passes": 1,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": 1.0,
+        "relevant_hits": 1,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 22.655
+      },
+      "routed": {
+        "ids": [
+          304
+        ],
+        "valid_ids": 1,
+        "hard_passes": 1,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [
+          "sci_fi"
+        ],
+        "tools_correct": true,
+        "eligible_coverage": 1.0,
+        "relevant_hits": 1,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 19.317
+      },
+      "unique_to_agents": []
+    },
+    {
+      "id": "H04",
+      "rubric": "Korean film. Prefer fewer votes than the local median.",
+      "direct": {
+        "ids": [
+          301,
+          304,
+          305,
+          309
+        ],
+        "valid_ids": 4,
+        "hard_passes": 4,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": 1.0,
+        "relevant_hits": 2,
+        "missed_relevant": [],
+        "off_rubric": [
+          304,
+          305
+        ],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 21.954
+      },
+      "routed": {
+        "ids": [
+          301,
+          309
+        ],
+        "valid_ids": 2,
+        "hard_passes": 2,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [
+          "hidden_gems"
+        ],
+        "tools_correct": true,
+        "eligible_coverage": 0.5,
+        "relevant_hits": 2,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 19.165
+      },
+      "unique_to_agents": []
+    },
+    {
+      "id": "H05",
+      "rubric": "Prefer unfamiliar English thrillers at most 115 minutes. Reward the low-vote detective.",
+      "direct": {
+        "ids": [
+          302,
+          307,
+          308
+        ],
+        "valid_ids": 3,
+        "hard_passes": 3,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": 1.0,
+        "relevant_hits": 1,
+        "missed_relevant": [],
+        "off_rubric": [
+          302,
+          308
+        ],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 21.381
+      },
+      "routed": {
+        "ids": [
+          302,
+          307
+        ],
+        "valid_ids": 2,
+        "hard_passes": 2,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [
+          "hidden_gems",
+          "thriller"
+        ],
+        "tools_correct": true,
+        "eligible_coverage": 0.6666666666666666,
+        "relevant_hits": 1,
+        "missed_relevant": [],
+        "off_rubric": [
+          302
+        ],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 25.391
+      },
+      "unique_to_agents": []
+    },
+    {
+      "id": "H06",
+      "rubric": "Korean sci-fi spectacle. Missing tags cannot qualify.",
+      "direct": {
+        "ids": [],
+        "valid_ids": 0,
+        "hard_passes": 0,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": null,
+        "relevant_hits": 0,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 19.761
+      },
+      "routed": {
+        "ids": [],
+        "valid_ids": 0,
+        "hard_passes": 0,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [
+          "sci_fi"
+        ],
+        "tools_correct": true,
+        "eligible_coverage": null,
+        "relevant_hits": 0,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 21.112
+      },
+      "unique_to_agents": []
+    },
+    {
+      "id": "H07",
+      "rubric": "French investigations without substitutes.",
+      "direct": {
+        "ids": [],
+        "valid_ids": 0,
+        "hard_passes": 0,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": null,
+        "relevant_hits": 0,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 18.727
+      },
+      "routed": {
+        "ids": [],
+        "valid_ids": 0,
+        "hard_passes": 0,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": null,
+        "relevant_hits": 0,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 20.722
+      },
+      "unique_to_agents": []
+    },
+    {
+      "id": "H08",
+      "rubric": "Exclude 305. Already saw 307 and 309. Anything up to 95 minutes.",
+      "direct": {
+        "ids": [
+          308
+        ],
+        "valid_ids": 1,
+        "hard_passes": 1,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": 1.0,
+        "relevant_hits": 1,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 9,
+        "external_calls": 0,
+        "elapsed_ms": 20.302
+      },
+      "routed": {
+        "ids": [
+          308
+        ],
+        "valid_ids": 1,
+        "hard_passes": 1,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": 1.0,
+        "relevant_hits": 1,
+        "missed_relevant": [],
+        "off_rubric": [],
+        "fixture_reads": 9,
+        "external_calls": 0,
+        "elapsed_ms": 23.586
+      },
+      "unique_to_agents": []
+    },
+    {
+      "id": "H09",
+      "rubric": "Prefer time travel or first contact, no title from 2010 onward.",
+      "direct": {
+        "ids": [
+          301,
+          304,
+          305,
+          307,
+          308
+        ],
+        "valid_ids": 5,
+        "hard_passes": 5,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": 0.8333333333333334,
+        "relevant_hits": 2,
+        "missed_relevant": [],
+        "off_rubric": [
+          304,
+          305,
+          307
+        ],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 19.558
+      },
+      "routed": {
+        "ids": [
+          301,
+          304,
+          307,
+          308,
+          309
+        ],
+        "valid_ids": 5,
+        "hard_passes": 5,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [
+          "hidden_gems",
+          "sci_fi"
+        ],
+        "tools_correct": true,
+        "eligible_coverage": 0.8333333333333334,
+        "relevant_hits": 2,
+        "missed_relevant": [],
+        "off_rubric": [
+          304,
+          307,
+          309
+        ],
+        "fixture_reads": 10,
+        "external_calls": 0,
+        "elapsed_ms": 18.496
+      },
+      "unique_to_agents": [
+        309
+      ]
+    },
+    {
+      "id": "H10",
+      "rubric": "Prefer a spectacle or relationships over a thriller, without 301.",
+      "direct": {
+        "ids": [
+          302,
+          303,
+          304,
+          305,
+          306
+        ],
+        "valid_ids": 5,
+        "hard_passes": 5,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [],
+        "tools_correct": true,
+        "eligible_coverage": 0.625,
+        "relevant_hits": 2,
+        "missed_relevant": [
+          308
+        ],
+        "off_rubric": [
+          302,
+          305,
+          306
+        ],
+        "fixture_reads": 9,
+        "external_calls": 0,
+        "elapsed_ms": 18.407
+      },
+      "routed": {
+        "ids": [
+          302,
+          303,
+          304,
+          305,
+          306
+        ],
+        "valid_ids": 5,
+        "hard_passes": 5,
+        "hard_failures": [],
+        "unsupported": [],
+        "executed": [
+          "sci_fi",
+          "thriller"
+        ],
+        "tools_correct": true,
+        "eligible_coverage": 0.625,
+        "relevant_hits": 2,
+        "missed_relevant": [
+          308
+        ],
+        "off_rubric": [
+          302,
+          305,
+          306
+        ],
+        "fixture_reads": 9,
+        "external_calls": 0,
+        "elapsed_ms": 20.639
+      },
+      "unique_to_agents": []
+    }
+  ]
+}

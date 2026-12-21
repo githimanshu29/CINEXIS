@@ -1,0 +1,226 @@
+[
+  {
+    "id": "D01",
+    "rubric": "Korean, at most 100 minutes. Any match.",
+    "request": {
+      "intent": "filters",
+      "original_language": "ko",
+      "max_runtime": 100
+    },
+    "executed": [],
+    "allowed": [
+      304,
+      305,
+      309
+    ],
+    "relevant": [
+      304,
+      305,
+      309
+    ]
+  },
+  {
+    "id": "D02",
+    "rubric": "Investigation thriller. Detective tags count.",
+    "request": {
+      "intent": "investigation"
+    },
+    "executed": [
+      "thriller"
+    ],
+    "allowed": [
+      301,
+      302,
+      307
+    ],
+    "relevant": [
+      301,
+      302,
+      307
+    ]
+  },
+  {
+    "id": "D03",
+    "rubric": "Sci-Fi about relationships. Friendship or a love story.",
+    "request": {
+      "agents": [
+        "sci_fi"
+      ],
+      "sci_fi_focus": "relationships"
+    },
+    "executed": [
+      "sci_fi"
+    ],
+    "allowed": [
+      304,
+      308
+    ],
+    "relevant": [
+      304,
+      308
+    ]
+  },
+  {
+    "id": "D04",
+    "rubric": "Prefer quieter releases by vote count. Reward the four lowest positive counts.",
+    "request": {
+      "agents": [
+        "hidden_gems"
+      ]
+    },
+    "executed": [
+      "hidden_gems"
+    ],
+    "allowed": [
+      301,
+      302,
+      303,
+      304,
+      305,
+      306,
+      307,
+      308,
+      309
+    ],
+    "relevant": [
+      309,
+      301,
+      307,
+      308
+    ]
+  },
+  {
+    "id": "D05",
+    "rubric": "Korean through 2008. Prefer genre overlap or a detective.",
+    "request": {
+      "agents": [
+        "sci_fi",
+        "thriller"
+      ],
+      "original_language": "ko",
+      "year_to": 2008
+    },
+    "executed": [
+      "sci_fi",
+      "thriller"
+    ],
+    "allowed": [
+      301,
+      305,
+      309
+    ],
+    "relevant": [
+      301
+    ]
+  },
+  {
+    "id": "D06",
+    "rubric": "English speculative Sci-Fi, excluding first-contact film 308. Unknown tags cannot qualify.",
+    "request": {
+      "agents": [
+        "sci_fi"
+      ],
+      "sci_fi_focus": "speculation",
+      "original_language": "en",
+      "exclude": [
+        308
+      ]
+    },
+    "executed": [
+      "sci_fi"
+    ],
+    "allowed": [],
+    "relevant": []
+  },
+  {
+    "id": "D07",
+    "rubric": "Thriller before 1900. No substitutes.",
+    "request": {
+      "intent": "thriller",
+      "year_to": 1899
+    },
+    "executed": [],
+    "allowed": [],
+    "relevant": []
+  },
+  {
+    "id": "D08",
+    "rubric": "English at most 115 minutes. Already watched 302, exclude 308. Any other verified match.",
+    "request": {
+      "intent": "filters",
+      "original_language": "en",
+      "max_runtime": 115,
+      "seen": [
+        302
+      ],
+      "exclude": [
+        308
+      ]
+    },
+    "executed": [],
+    "allowed": [
+      307
+    ],
+    "relevant": [
+      307
+    ]
+  },
+  {
+    "id": "D09",
+    "rubric": "Through 2010, prefer something speculative or a little-known short thriller.",
+    "request": {
+      "agents": [
+        "thriller",
+        "sci_fi",
+        "hidden_gems"
+      ],
+      "year_to": 2010
+    },
+    "executed": [
+      "thriller",
+      "sci_fi",
+      "hidden_gems"
+    ],
+    "allowed": [
+      301,
+      303,
+      304,
+      305,
+      307,
+      308,
+      309
+    ],
+    "relevant": [
+      301,
+      307,
+      308
+    ]
+  },
+  {
+    "id": "D10",
+    "rubric": "English discovery. Prefer relationship-led sci-fi or close investigative work.",
+    "request": {
+      "agents": [
+        "thriller",
+        "sci_fi"
+      ],
+      "original_language": "en"
+    },
+    "executed": [
+      "thriller",
+      "sci_fi"
+    ],
+    "allowed": [
+      302,
+      303,
+      306,
+      307,
+      308
+    ],
+    "relevant": [
+      302,
+      307,
+      308
+    ]
+  }
+]

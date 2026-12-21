@@ -5,6 +5,8 @@ from app.intelligence.scoring import SCORER_VERSION, rank, score
 from app.models.prediction_model import Prediction
 from app.repositories import movie_repository, prediction_repository, profile_repository
 from app.schemas.evaluation_schema import Report
+from app.schemas.profile_schema import TasteProfile
+from app.schemas.ridge_schema import RidgePreview, RidgeReport
 from app.schemas.scoring_schema import (
     Candidate,
     FilmInput,
@@ -74,19 +76,41 @@ def freeze(
             raise PredictionConflict("No personal fit or audience rating to freeze")
         if resolved:
             movie_repository.save_once(session, resolved)
-        record = Prediction(
-            tmdb_id=tmdb_id,
-            profile_version=state.version,
-            rules_version=profile.rules_version,
-            scorer_version=SCORER_VERSION,
-            features=data.model_dump(mode="json")["features"],
-            audience=data.audience,
-            fit=result.fit,
-            coverage=result.coverage,
-        )
-        session.add(record)
-        session.flush()
-        return PredictionView.model_validate(record)
+        return _store(session, tmdb_id, data, profile, result.fit, result.coverage)
+
+
+def _store(session, tmdb_id, data, profile, fit, coverage):
+    record = Prediction(
+        tmdb_id=tmdb_id,
+        profile_version=profile.version,
+        rules_version=profile.rules_version,
+        scorer_version=SCORER_VERSION,
+        features=data.model_dump(mode="json")["features"],
+        audience=data.audience,
+        fit=fit,
+        coverage=coverage,
+    )
+    session.add(record)
+    session.flush()
+    return PredictionView.model_validate(record)
+
+
+def freeze_shortlist(
+    session: Session, cards: list[dict], observations: list[Candidate], profile: TasteProfile
+):
+    """Caller owns the publication transaction and exclusive profile lock."""
+    notes = {item.tmdb_id: item for item in observations}
+    for card in cards:
+        key = card["tmdb_id"]
+        candidate = notes.get(key)
+        if candidate is None or session.get(Prediction, key) is not None:
+            continue
+        # Use the lasting profile only. The historical mission card keeps any temporary fit.
+        comparison = score(candidate, profile)
+        if comparison.fit is None and candidate.audience is None:
+            continue
+        movie_repository.save_identity(session, key, card["title"], card["year"])
+        _store(session, key, candidate, profile, comparison.fit, comparison.coverage)
 
 
 def read_prediction(session: Session, tmdb_id: int) -> PredictionView | None:
@@ -98,3 +122,17 @@ def audience_report(session: Session) -> Report:
     with session.begin():
         rows = prediction_repository.outcomes(session)
     return evaluate(rows, prospective=True)
+
+
+def ridge_report(session: Session) -> RidgeReport:
+    from app.intelligence.ridge import experiment
+
+    with session.begin():
+        rows = prediction_repository.outcomes(session)
+    return experiment(rows, prospective=True)
+
+
+def ridge_preview(data: RidgePreview) -> RidgeReport:
+    from app.intelligence.ridge import experiment
+
+    return experiment(data.rows, prospective=False)

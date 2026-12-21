@@ -1,0 +1,29 @@
+# CINEXIS evaluation protocol v1
+
+Frozen for Slice 1 before running the development missions. The supplied films, annotations and check-ins are hand-authored teaching fixtures. No model, schedule, recommendation, user history or paid service changes as a result of this command.
+
+From backend run `uv sync --locked` followed by `uv run --locked python -m app.evaluation`. The JSON output includes the installed scikit-learn version. Timings vary. The command reads only the [development set](development.json) and [cinema-1](catalogue.py). Keep the separate ten reserved cases out of development, examples and CI. Each future attempt after looking at the reserved results requires a new unseen set. The same author defined both sets and the policies, so independent human evaluation remains outstanding.
+
+## Rating protocol rating-1
+
+- Use one first viewing per canonical film ID, ratings already expressed on 1–10 with half-point personal steps. No implicit conversion or inferred dates. Exclude missing rating or audience. An earlier unfinished log cannot be replaced by a rewatch.
+- Saved replay requires predicted_at < watched_at <= recorded_at. Include labels only when recorded_at is strictly earlier than the target predicted_at. Use the aggregate compatibility and coverage frozen at each forecast. Never rebuild past features from today's profile. Report unverified user-entered dates and provenance as limitations.
+- The untimed preview uses leave-one-film-out on up to 40 rows. For each target, exclude its rating and all its answers from the fold. Rebuild a profile from other eligible answers. For each training movie additionally exclude its own answers when computing its compatibility. Later films can inform earlier estimates here. Log this as retrospective. The CLI uses eight constructed rows from [the request schema](../schemas/ridge_schema.py).
+- Predict raw audience unconditionally on eligible films. Fit a line with intercept after three eligible training films and audience spread of at least 1e-8. For personalized Ridge use audience, PTSE fit and coverage in that order. Require scorer and memory versions compatible with v1, a target fit and at least five compatible complete training films with varying fit. Standardize on that training matrix only. Fit Ridge with intercept, alpha 1 and SVD. Clip both trained forecasts to [1, 10]. No tuning or model promotion.
+- Zero-shot LLM has no frozen predictions in this ledger. Report zero coverage, null MAE and the reason. Do not call a provider or substitute synthetic LLM estimates. A future protocol must freeze the model, allowed evidence and prompt before collecting those predictions.
+- Report absolute errors in rating points and MAE per available method. Compare raw, calibrated and Ridge only on the intersection of scored targets. Primary contrast is mean absolute Ridge error minus mean absolute calibrated error on those same films. Negative favors Ridge. Also show the range after dropping each individual paired error without refitting. This is an influence diagnostic. Overlapping folds and selective viewing preclude an independent-sample claim. Fewer than 20 pairs triggers a caution only. No count establishes statistical significance.
+- The saved ledger is read-only. There is no durable training cache, model or evaluation export. Self-supplied film facts can contain hindsight. This experiment cannot isolate taste effects from regularization and training-set differences or predict discovery utility.
+
+### Saved replay after migration 0008
+
+The original rating-1 rule above applies to unedited logs. For corrected logs the API uses `available_at = outcome_updated_at or recorded_at` in both timestamp comparisons. The first log is still selected by original recording time. A correction excludes the row from training any forecast made before that correction. The old label is unavailable. This change affects saved replay only. The development rating example and cinema-1 protocol are unchanged.
+
+## Retrieval protocol cinema-1
+
+Use the same nine fictional films, fixed input order, empty taste history and five-card maximum for each method. Exact constraints include exclusions, previously seen IDs, language, inclusive years and runtime. Explicit investigation and focus requests require both genre and matching tags. The direct path uses catalogue detail predicates for these hard filters before truncation, with no specialists. The routed path uses the production preview graph and deterministic policies. Both have no personal movie observations, so ties use ascending ID. Explicit general agent selections express soft preferences. The runner consumes structured controls, never interprets rubric text as a prompt.
+
+Each case fixes its allowed IDs, a binary relevant subset, a short relevance rule and the expected executed policies before retrieval. Both methods receive the same relevance labels by ID. These are synthetic judgments without an independent blind rater. Execution correctness compares actual policy names with the expected set. Direct expects none. No viable inspections means no policy execution.
+
+Record returned IDs, valid unique IDs, allowed hits, hard violations, references unsupported by the snapshot, executed policies, correct tool set, eligible coverage, relevance hits, off-rubric IDs, missed relevant IDs, fixture reads, external calls and elapsed milliseconds. Coverage is distinct allowed hits divided by all allowed IDs, null when the pool is empty. A correct empty response to an impossible request earns no fictitious hit. A unique discovery means a valid allowed routed ID absent from the direct top five. It may be irrelevant. Timing includes orchestration and ranking, excludes grading, and is descriptive only.
+
+Review each failure. Keep the protocol and cases fixed for the final run. Do not use development scores as evidence of unseen quality.

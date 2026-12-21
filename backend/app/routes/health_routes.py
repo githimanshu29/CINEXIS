@@ -2,11 +2,13 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from app.config.database import DatabaseSession
+from app.models.diary_model import DiscoveryNote
 from app.models.gateway_model import Attempt
 from app.models.mission_model import Mission
 from app.models.movie_model import Movie
 from app.models.prediction_model import Prediction
 from app.models.profile_model import ProfileState
+from app.models.schedule_model import RecommendationEvent, Schedule
 from app.models.viewing_model import Answer, Viewing
 
 router = APIRouter(tags=["Health"])
@@ -31,6 +33,9 @@ def ready(session: DatabaseSession) -> dict[str, str]:
     session.execute(select(Prediction).limit(0))
     session.execute(select(Attempt).limit(0))
     session.execute(select(Mission).limit(0))
+    session.execute(select(Schedule).limit(0))
+    session.execute(select(RecommendationEvent).limit(0))
+    session.execute(select(DiscoveryNote).limit(0))
     if session.get(ProfileState, 1) is None:
         raise HTTPException(503, "Missing profile state")
     return {"status": "ready"}

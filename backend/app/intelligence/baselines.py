@@ -16,7 +16,7 @@ def _skip(row: RatingPair) -> str | None:
             return "unfinished"
         if row.watched_at is None:
             return "missing_watch_time"
-        if row.recorded_at is None or not row.predicted_at < row.watched_at <= row.recorded_at:
+        if row.available_at is None or not row.predicted_at < row.watched_at <= row.available_at:
             return "invalid_chronology"
     if row.rating is None:
         return "missing_rating"
@@ -36,6 +36,23 @@ def _calibrate(training: list[RatingPair], audience: float) -> tuple[float | Non
     return min(10.0, max(1.0, prediction)), None
 
 
+def training_for(eligible, target):
+    # A late label stays invisible until recorded. Both rating models share this gate.
+    return [
+        row
+        for row in eligible
+        if row.tmdb_id != target.tmdb_id
+        and (
+            not isinstance(target, Outcome)
+            or (
+                isinstance(row, Outcome)
+                and row.available_at is not None
+                and row.available_at < target.predicted_at
+            )
+        )
+    ]
+
+
 def evaluate(rows: Sequence[RatingPair], *, prospective: bool) -> Report:
     eligible = []
     skipped = {}
@@ -50,16 +67,7 @@ def evaluate(rows: Sequence[RatingPair], *, prospective: bool) -> Report:
 
     results = []
     for target in eligible:
-        training = [r for r in eligible if r.tmdb_id != target.tmdb_id]
-        if isinstance(target, Outcome):
-            # A watch can be entered weeks late. Its label must already have been recorded.
-            training = [
-                r
-                for r in training
-                if isinstance(r, Outcome)
-                and r.recorded_at is not None
-                and r.recorded_at < target.predicted_at
-            ]
+        training = training_for(eligible, target)
         calibrated, reason = _calibrate(training, target.audience)
         results.append(
             ErrorRow(

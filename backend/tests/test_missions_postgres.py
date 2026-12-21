@@ -2,6 +2,7 @@
 
 import os
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from threading import Event
 from uuid import uuid4
 
@@ -300,4 +301,85 @@ def test_recovery_cannot_overrun_budget_or_guess_missing_checkpoint(mission_api)
         assert report["status"] == "failed" and report["reason"] == case
         assert report["results"] == []
     assert calls == ["/3/discover/movie"] * 2
+    provider.close()
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_three_agents_resume_at_context_cutoff(mission_api, monkeypatch, expired):
+    client = mission_api
+    calls = []
+
+    def handler(req):
+        calls.append(req.url.path)
+        assert "pacing" not in str(req.url) and "expires" not in str(req.url)
+        if req.url.path.endswith("discover/movie"):
+            assert "with_genres" not in req.url.params
+            return page(301, 301, 302, 304, 305)
+        assert req.url.params["append_to_response"] == "keywords"
+        key = int(req.url.path.split("/")[-1])
+        return detail(
+            key,
+            genres=[{"id": 53}, {"id": 878}],
+            vote_count={301: 12, 302: 800, 304: 300, 305: 100}[key],
+            keywords={"keywords": [{"id": 21, "name": "Time Travel"}]},
+        )
+
+    provider = wire(client, handler)
+    clock = datetime(2031, 6, 1, 18, 30, tzinfo=UTC)
+    monkeypatch.setattr(mission_service, "_publication_time", lambda session: clock)
+    client.patch("/preferences/pacing", json={"choice": "slow"}).raise_for_status()
+    profile = client.get("/profile").json()
+    body = {
+        "id": str(uuid4()),
+        "agents": ["sci_fi", "hidden_gems", "thriller"],
+        "pause_after_search": True,
+        "context": {"preferences": {"pacing": "fast"}, "expires_at": "2031-06-02T00:00:00+05:30"},
+        "observations": [
+            {"tmdb_id": 301, "features": {"pacing": {"level": "slow"}}},
+            {"tmdb_id": 302, "features": {"pacing": {"level": "fast"}}},
+        ],
+    }
+    paused = client.post("/missions", json=body).raise_for_status().json()
+    assert paused["status"] == "paused" and paused["specialist_versions"] == {}
+    assert client.post("/missions", json=body | {"agents": body["agents"][::-1]}).json() == paused
+    assert client.post("/missions", json=body | {"context": None}).status_code == 409
+    path = "/missions/" + body["id"]
+    if not expired:
+        clock -= timedelta(microseconds=1)
+    result = client.post(path + "/resume").raise_for_status().json()
+    assert result["context_status"] == ("expired" if expired else "active")
+    assert result["results"][0]["tmdb_id"] == (301 if expired else 302)
+    assert set(next(r for r in result["results"] if r["tmdb_id"] == 301)["contributors"]) == set(
+        body["agents"]
+    )
+    assert result["catalogue_calls"] == len(calls) == 5
+    assert count(client, body["id"]) == 0
+    clock += timedelta(days=1)
+    assert client.get(path).json() == result
+    assert client.get("/profile").json() == profile
+    provider.close()
+
+
+@pytest.mark.parametrize(
+    ("agents", "genre"),
+    [(["sci_fi"], "878"), (["sci_fi", "thriller"], "53|878"), (["hidden_gems"], None)],
+)
+def test_specialist_retrieval_and_malformed_evidence(mission_api, agents, genre):
+    def handler(req):
+        if req.url.path.endswith("discover/movie"):
+            assert req.url.params.get("with_genres") == genre
+            if genre is None:
+                assert req.url.params["vote_count.gte"] == "1"
+            return page(301, 302, 303, 304)
+        key = int(req.url.path.split("/")[-1])
+        assert ("append_to_response" in req.url.params) == ("sci_fi" in agents)
+        return detail(
+            key,
+            genres=[{"id": "878"}, {"id": True}],
+            vote_count={301: True, 302: "5", 303: 10, 304: 50}[key],
+        )
+
+    provider = wire(mission_api, handler)
+    result = mission_api.post("/missions", json={"agents": agents}).raise_for_status().json()
+    assert result["results"] == [] and result["reason"] == "no_verified_matches"
     provider.close()

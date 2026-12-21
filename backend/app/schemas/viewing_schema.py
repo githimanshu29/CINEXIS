@@ -44,6 +44,29 @@ class ViewingCreate(ViewingFields):
         return self
 
 
+class ViewingEdit(Input):
+    discard_incompatible_at_version: int | None = Field(
+        default=None,
+        ge=0,
+        strict=True,
+        description="Optional current profile version to authorize removing answers invalidated by a status change.",
+    )
+    revision: int = Field(ge=1, strict=True)
+    status: Status | None = None
+    rating: Rating | None = None
+    watched_at: AwareDatetime | None = None
+    check_in_dismissed: bool | None = Field(default=None, strict=True)
+
+    @model_validator(mode="after")
+    def validate_patch(self) -> Self:
+        if not self.model_fields_set - {"revision", "discard_incompatible_at_version"}:
+            raise ValueError("Supply at least one change")
+        for name in ("status", "check_in_dismissed"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
+
+
 class Question(BaseModel):
     id: str
     prompt: str
@@ -69,6 +92,9 @@ class ViewingSummary(ViewingFields):
     title: Title
     tmdb_id: TmdbId | None
     recorded_at: datetime
+    revision: int
+    outcome_updated_at: datetime | None
+    check_in_dismissed: bool
 
 
 class ViewingResponse(ViewingSummary):
