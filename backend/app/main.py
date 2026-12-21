@@ -6,10 +6,12 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from app.config.database import Settings, build_engine
+from app.repositories.mission_repository import MissingMission, MissionConflict
 from app.repositories.profile_repository import StaleProfile
 from app.routes import (
     gateway_routes,
     health_routes,
+    mission_routes,
     movie_routes,
     prediction_routes,
     profile_routes,
@@ -35,7 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     api = FastAPI(
         title="CINEXIS",
-        version="0.5.0",
+        version="0.6.0",
         description="This product uses the TMDB API but is not endorsed or certified by TMDB.",
         lifespan=lifespan,
     )
@@ -45,6 +47,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(
             status_code=409, content={"detail": "Profile changed. Reload /profile before editing."}
         )
+
+    @api.exception_handler(MissingMission)
+    async def missing_mission(request: Request, exc: MissingMission):
+        return JSONResponse(status_code=404, content={"detail": "Mission not found"})
+
+    @api.exception_handler(MissionConflict)
+    async def conflicting_mission(request: Request, exc: MissionConflict):
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
 
     @api.exception_handler(CatalogueError)
     async def catalogue_error(request: Request, exc: CatalogueError):
@@ -71,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(profile_routes.router)
     api.include_router(prediction_routes.router)
     api.include_router(gateway_routes.router)
+    api.include_router(mission_routes.router)
     return api
 
 

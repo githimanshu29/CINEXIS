@@ -105,7 +105,7 @@ Evidence count measures distinct viewings, including unclear observations. Suppo
 
 ## Local scoring and audience baselines
 
-**Upgrade the development schema to 0005** with `uv run alembic upgrade head` before using readiness and saved workflows. Migration 0004 added predictions and 0005 adds the shared inference ledger. Rolling back drops the corresponding records. Preview endpoints require no database, catalogue or model credentials.
+**Upgrade the development schema to 0006** with `uv run alembic upgrade head` before using readiness and saved workflows. Migration 0004 added predictions, 0005 added the shared inference ledger and 0006 adds missions and LangGraph checkpoints. Rolling back drops the corresponding records. Preview endpoints require no database, catalogue or model credentials.
 
 In [/docs](http://127.0.0.1:8000/docs), expand **Taste scoring**. Run `POST /shortlists/preview` with its example. The first candidate matches on pacing and partially matches on tension. Its fit is 0.8333 over two of five dimensions. Change the history's preferred pace to fast and candidate 302 moves up. IDs in preview and shortlist requests are caller-supplied. These local calculations never verify IDs or fetch movie features.
 
@@ -148,12 +148,45 @@ Use backend/.env and the names in .env.example. For a verified free-only provide
 
 Daily and minute ceilings count reservations over rolling 24-hour and 60-second windows per provider and database. Quota from other applications is invisible. Limit zero disables live use. The default request budget is one attempt. At most two attempts are configurable, including any retry or fallback. Omitting provider allows automatic selection in Gemini then Groq order. Refusals and malformed answers stop immediately. Provider timeouts, unavailable quotas or missing accounting return a labelled local result. A blocked or failed route never reports a completed specialist. The ledger contains no prompts, raw provider messages, keys or check-in data. Dropping the ledger resets the counters, so avoid downgrades against an active account.
 
+## Manual discovery with LangGraph
+
+Run `uv sync --locked` from backend. In [/docs](http://127.0.0.1:8000/docs) open **Manual discovery → POST /missions/preview**. Execute the built-in example. The fictional detective films are ranked using the supplied sample check-in. Change the preferred pace from slow to fast to reverse their order. No API key, PostgreSQL or live model is used in preview. Fixture IDs are placeholders.
+
+| Path | Behavior |
+|---|---|
+| POST /missions/preview | In-memory graph with fictional catalogue, optional sample history and seen IDs. |
+| POST /missions | Synchronous TMDB discovery with PostgreSQL checkpoints. Supply an id UUID and reuse the entire body on retry. A changed body under the same ID returns 409. |
+| GET /missions/{id} | Read the saved status, attempt count, catalogue calls and last published trace or results. |
+| POST /missions/{id}/resume | Continue a paused, retryable or expired mission. Concurrent active resume returns 409. |
+| POST /missions/{id}/cancel | Prevent further tool calls and publication. An in-flight HTTP request may still finish. Terminal requests return the stored report. |
+
+For a saved mission configure TMDB and a dedicated PostgreSQL database. Apply migration 0006 first. This migration owns the tables missions, checkpoints, checkpoint_blobs, checkpoint_writes and checkpoint_migrations in the application schema. Use a separate schema if another application already owns those names. A downgrade removes those tables and recovery history.
+
+To try recovery, generate an ID with `[guid]::NewGuid()` in PowerShell. Replace the example UUID below and submit to POST /missions. When status is paused, restart the API and call the resume endpoint with the same UUID. A nonempty discovery page allows a pause before the first details request. Inspect the trace for one search. An empty page completes immediately.
+
+~~~json
+{
+  "id": "00000000-0000-4000-8000-000000000006",
+  "intent": "investigation",
+  "original_language": "ko",
+  "year_to": 2010,
+  "max_runtime": 120,
+  "pause_after_search": true
+}
+~~~
+
+**Intent** accepts filters, thriller or investigation. Filters skips the specialist. Thriller requires a verified Thriller genre. Investigation additionally requires a supported investigation keyword. Year bounds and maximum runtime are inclusive. Missing evidence for a requested constraint excludes the film. Send an exclude list of IDs or limit from 1 to 5. The optional observations array uses the existing shortlist candidate format. It can enrich verified matches with permitted self-authored features or audience ratings. It cannot nominate films.
+
+The workflow reads a single [TMDB Discover](https://developer.themoviedb.org/reference/discover-movie) page and inspects up to nine distinct non-excluded IDs. All calls including retries draw from a budget of 12 across three execution attempts. Each attempt has a 90-second deadline checked before calls and publication. TMDB errors can leave a retryable mission. There is no automatic background runner. Inspect status and reason even on HTTP 200. Completed reports store the ranking at publication. They never create diary entries or first-watch prediction records. Use the prediction endpoint separately to enter the audience evaluation.
+
+This milestone uses structured controls, deterministic routing, one rule-based Thriller specialist and local scoring. It does not send a prompt, profile or check-in to a model. TMDB receives only discovery parameters and detail IDs. Genre alone cannot identify a person's desired pace or a movie's tension level. An unscored item remains labelled. The results are bounded by page coverage and keyword availability.
+
 ## Backend delivery order
 
 1. **Catalogue and check-ins** — verify a search, a detail lookup, a manual viewing, a linked viewing, a rewatch and contradictory feedback. Synthetic transport tests cover this flow. Live TMDB and Neon checks need local credentials.
 2. **Evidence before inference** — the five-dimension profile now replays retained observations, protects versioned edits and keeps corrections separate from the viewing diary. Test the no-save preview or the PostgreSQL integration suite.
 3. **Scoring and evaluation** — local fit, frozen first estimates and two audience baselines are available. The separate Ridge rating experiment remains scheduled for week 9.
-4. **Gateway and agent workflows** — synthetic gateway routing is available. A manual LangGraph mission and the first specialist come next. Keep the frontend deferred.
+4. **Gateway and agent workflows** — synthetic gateway routing and a manual LangGraph discovery mission are available. Additional specialists and scheduled discovery are future work.
 
 ## Development checks
 

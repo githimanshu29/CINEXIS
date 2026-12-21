@@ -31,7 +31,7 @@ class TmdbClient:
     def close(self) -> None:
         self._http.close()
 
-    def get(self, path: str, **params) -> dict:
+    def get(self, path: str, *, retry: bool = True, **params) -> dict:
         token = self._token.get_secret_value().strip() if self._token else ""
         if not token:
             raise CatalogueError(503, "Set TMDB_READ_ACCESS_TOKEN to enable movie lookup")
@@ -48,8 +48,10 @@ class TmdbClient:
             except httpx2.TimeoutException:
                 raise CatalogueError(504, "TMDB timed out") from None
             except httpx2.HTTPError as exc:
-                if attempt or not isinstance(
-                    exc, (httpx2.NetworkError, httpx2.RemoteProtocolError)
+                if (
+                    not retry
+                    or attempt
+                    or not isinstance(exc, (httpx2.NetworkError, httpx2.RemoteProtocolError))
                 ):
                     raise CatalogueError(502, "TMDB is unreachable") from None
                 sleep(0.2)
