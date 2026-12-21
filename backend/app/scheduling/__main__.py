@@ -25,7 +25,7 @@ def main() -> int:
         while True:
             try:
                 with Session(engine) as session:
-                    run = tick(session, client)
+                    run = tick(session, client, settings)
                 print(f"{run.id} {run.status}" if run else "No scheduled work due", flush=True)
                 if not args.watch:
                     return int(run is not None and run.status in {"retryable", "failed"})

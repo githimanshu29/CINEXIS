@@ -2,9 +2,10 @@ from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID, uuid4
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from app.memory.dimensions import DIMENSIONS
+from app.schemas.gateway_schema import BriefRequest, RouteResult
 from app.schemas.movie_schema import Title
 from app.schemas.profile_schema import Dimension, PreviewRequest
 from app.schemas.scoring_schema import Candidate, FilmId
@@ -13,7 +14,7 @@ from app.schemas.viewing_schema import Input
 Year = Annotated[int, Field(strict=True, ge=1880, le=2200)]
 Language = Annotated[str, Field(pattern=r"^[a-z]{2}$")]
 Runtime = Annotated[int, Field(strict=True, ge=1, le=1000)]
-Intent = Literal["filters", "thriller", "investigation", "specialists"]
+Intent = Literal["filters", "thriller", "investigation", "specialists", "brief"]
 Agent = Literal["thriller", "sci_fi", "hidden_gems"]
 Focus = Literal["speculation", "relationships", "world_building", "spectacle"]
 Status = Literal["running", "paused", "retryable", "completed", "cancelled", "failed"]
@@ -32,13 +33,16 @@ class TemporaryContext(Input):
 
 
 class Criteria(Input):
+    diversify_languages: bool = Field(default=False, strict=True)
     intent: Intent = "thriller"
+    routing: BriefRequest | None = None
     agents: list[Agent] | None = Field(default=None, min_length=1, max_length=3)
     sci_fi_focus: Focus | None = None
     context: TemporaryContext | None = None
     year_from: Year | None = None
     year_to: Year | None = None
     original_language: Language | None = None
+    origin_country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     max_runtime: Runtime | None = None
     exclude: list[FilmId] = Field(default_factory=list, max_length=500)
     limit: int = Field(default=5, strict=True, ge=1, le=5)
@@ -46,6 +50,8 @@ class Criteria(Input):
     @model_validator(mode="before")
     @classmethod
     def infer_selection(cls, data):
+        if isinstance(data, dict) and data.get("routing") is not None and "intent" not in data:
+            return {**data, "intent": "brief"}
         if isinstance(data, dict) and data.get("agents") is not None and "intent" not in data:
             return {**data, "intent": "specialists"}
         return data
@@ -54,10 +60,14 @@ class Criteria(Input):
     def selected(self) -> list[Agent]:
         if self.agents:
             return self.agents
-        return [] if self.intent == "filters" else ["thriller"]
+        return [] if self.intent in ("filters", "brief") else ["thriller"]
 
     @model_validator(mode="after")
     def consistent(self) -> Self:
+        if (self.intent == "brief") != (self.routing is not None):
+            raise ValueError("Use routing only with the brief intent")
+        if self.routing and (self.agents or self.sci_fi_focus):
+            raise ValueError("Choose a brief or explicit specialists, never both")
         if self.agents:
             self.agents = sorted(self.agents)
         if self.intent == "specialists" and not self.agents:
@@ -100,6 +110,12 @@ class MissionCreate(MissionTemplate):
 
 
 class MissionPreview(Criteria):
+    @model_validator(mode="after")
+    def offline_only(self) -> Self:
+        if self.routing and self.routing.use_model:
+            raise ValueError("Preview is local. Omit use_model to try the default route.")
+        return self
+
     history: PreviewRequest = Field(default_factory=lambda: PreviewRequest(viewings=[]))
     seen: list[FilmId] = Field(default_factory=list, max_length=500)
     model_config = ConfigDict(
@@ -138,6 +154,8 @@ class Film(Input):
     sci_fi: bool = Field(default=False, strict=True)
     votes: int | None = Field(default=None, strict=True, ge=1)
     keywords: dict[str, str]
+    countries: list[str] = Field(default_factory=list)
+    poster_path: str | None = None
 
 
 class Nomination(Input):
@@ -174,6 +192,10 @@ class Match(BaseModel):
 
 
 class Card(BaseModel):
+    rank_before_diversity: int | None = None
+    poster_url: str = "/movies/placeholder.svg"
+    poster_is_placeholder: bool = True
+    countries: list[str] = Field(default_factory=list)
     tmdb_id: int
     title: str
     year: int | None
@@ -192,6 +214,15 @@ class Card(BaseModel):
     unknown: list[str]
     caution: str | None
 
+    @computed_field
+    @property
+    def fit_label(self) -> Literal["unknown", "matches_known", "mixed", "opposite_known"]:
+        if self.fit is None:
+            return "unknown"
+        if self.fit == 1:
+            return "matches_known"
+        return "opposite_known" if self.fit == 0 else "mixed"
+
 
 class Failure(BaseModel):
     attempt: int
@@ -208,6 +239,8 @@ class Signal(BaseModel):
 
 
 class MissionView(BaseModel):
+    shortfall: int | None = None
+    routing: RouteResult | None = None
     scheduled_for: datetime | None = None
     signals: list[Signal] = Field(default_factory=list)
     id: UUID | None
@@ -232,3 +265,27 @@ class MissionView(BaseModel):
     profile_version: int | None = None
     created_at: datetime | None = None
     completed_at: datetime | None = None
+
+
+class RunSummary(BaseModel):
+    id: UUID
+    created_at: datetime
+    scheduled_for: datetime | None
+    intent: Intent
+    status: Status
+    reason: str | None
+    catalogue_calls: int
+    result_count: int
+    selected_agents: list[Agent]
+    routing_mode: str | None
+    model_attempts: int
+
+
+class SavedCard(BaseModel):
+    mission_id: UUID
+    saved_at: datetime
+    card: Card
+
+
+class Replacement(Input):
+    id: UUID = Field(description="New UUID for the replacement. Reuse it for retries.")

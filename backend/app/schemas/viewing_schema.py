@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID, uuid4
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.schemas.movie_schema import Title, TmdbId
 
@@ -73,11 +73,22 @@ class Question(BaseModel):
     options: tuple[str, ...]
     multiple: bool = False
     ask_impact: bool = False
+    accepts_scene: bool = False
 
 
 class AnswerInput(Input):
-    choices: list[str] = Field(min_length=1, max_length=12)
+    choices: list[str] = Field(min_length=1, max_length=15)
     impact: Impact | None = None
+    minute: int | None = Field(default=None, strict=True, ge=0, le=1000)
+    scene_cue: (
+        Annotated[
+            str,
+            StringConstraints(
+                strip_whitespace=True, min_length=1, max_length=180, pattern=r"^[^\x00]+$"
+            ),
+        ]
+        | None
+    ) = None
 
 
 class SavedAnswer(AnswerInput):
@@ -97,7 +108,20 @@ class ViewingSummary(ViewingFields):
     check_in_dismissed: bool
 
 
+class LearningSignal(BaseModel):
+    question_id: str
+    dimension: str
+    direction: Literal["for", "against", "unclear"]
+    reason: str
+    current_preference: str | None
+    status: str
+    has_contradiction: bool
+
+
 class ViewingResponse(ViewingSummary):
+    profile_version: int
+    learning: list[LearningSignal]
+    question_version: str = "2"
     answers: list[SavedAnswer]
     suggested_question_id: str | None
     remaining_questions: list[Question]

@@ -1,0 +1,113 @@
+import { z } from "zod";
+const id = z.string().uuid();
+const filters = z
+  .object({
+    id,
+    agents: z
+      .array(z.enum(["thriller", "sci_fi", "hidden_gems"]))
+      .min(1)
+      .max(3),
+    max_runtime: z.number().int().positive().max(1000).optional(),
+    diversify_languages: z.boolean(),
+  })
+  .strict();
+const log = z
+  .object({
+    id,
+    tmdb_id: z.number().int().positive(),
+    status: z.enum(["finished", "stopped", "watching"]),
+    rating: z.number().min(1).max(10).optional(),
+  })
+  .strict();
+const answer = z
+  .object({
+    choices: z
+      .array(z.string().regex(/^[a-z_]+$/))
+      .min(1)
+      .max(15),
+    impact: z.enum(["helped", "hurt", "mixed", "unsure"]).optional(),
+  })
+  .strict();
+const fail = (status: number) =>
+  Response.json({ error: "Request unavailable" }, { status });
+async function handle(
+  request: Request,
+  context: { params: Promise<{ path: string[] }> },
+) {
+  const url = new URL(request.url);
+  const host = request.headers.get("host");
+  if (!host || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host))
+    return fail(403);
+  if (
+    request.method !== "GET" &&
+    (request.headers.get("origin") !== "http://" + host ||
+      request.headers.get("content-type") !== "application/json")
+  )
+    return fail(403);
+  const { path } = await context.params;
+  const [group, key, kind, name] = path;
+  const target = new URL(
+    process.env.CINEXIS_API_URL ?? "http://127.0.0.1:8000",
+  );
+  const uuid = id.safeParse(key).success;
+  let body: string | undefined;
+  if (request.method === "GET") {
+    if (group === "movies" && key === "search" && path.length === 2) {
+      const q = url.searchParams.get("query")?.trim();
+      if (!q || q.length > 200) return fail(422);
+      target.searchParams.set("query", q);
+    } else if (!(
+      (path.length === 1 &&
+        ["profile", "missions", "viewings"].includes(group)) ||
+      (path.length === 2 &&
+        ((group === "movies" && /^\d+$/.test(key)) ||
+          (uuid && ["missions", "viewings"].includes(group))))
+    ))
+      return fail(404);
+  } else {
+    const version = url.searchParams.get("expected_version");
+    const saving =
+      request.method === "PUT" &&
+      group === "viewings" &&
+      uuid &&
+      kind === "answers" &&
+      path.length === 4 &&
+      /^[a-z_]+$/.test(name) &&
+      version &&
+      /^\d+$/.test(version);
+    const schema = saving
+      ? answer
+      : request.method === "POST" && path.length === 1
+        ? group === "missions"
+          ? filters
+          : group === "viewings"
+            ? log
+            : null
+        : null;
+    if (!schema) return fail(404);
+    if (saving) target.searchParams.set("expected_version", version);
+    const data = schema.safeParse(await request.json().catch(() => null));
+    if (!data.success) return fail(422);
+    body = JSON.stringify(data.data);
+  }
+  target.pathname = "/" + path.join("/");
+  try {
+    const res = await fetch(target, {
+      method: request.method,
+      headers: body ? { "content-type": "application/json" } : undefined,
+      body,
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(45000),
+    });
+    if (!res.ok) return fail(res.status);
+    return Response.json(await res.json(), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  } catch (error) {
+    return fail(
+      error instanceof Error && error.name === "TimeoutError" ? 504 : 503,
+    );
+  }
+}
+export { handle as GET, handle as POST, handle as PUT };

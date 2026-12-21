@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models.mission_model import Mission
-from app.models.schedule_model import Schedule
+from app.models.schedule_model import RecommendationEvent, Schedule
 from app.schemas.mission_schema import MissionCreate
 
 TIME_LIMIT = timedelta(seconds=90)
@@ -54,6 +54,46 @@ def get(session: Session, key: UUID, *, lock=False) -> Mission:
     if row is None:
         raise MissingMission
     return row
+
+
+def history(session: Session, limit: int, offset: int, status: str | None, scheduled: bool | None):
+    query = select(Mission)
+    if status is not None:
+        query = query.where(Mission.status == status)
+    if scheduled is not None:
+        query = query.where(
+            Mission.scheduled_for.is_not(None) if scheduled else Mission.scheduled_for.is_(None)
+        )
+    return session.scalars(
+        query.order_by(Mission.created_at.desc(), Mission.id.desc()).offset(offset).limit(limit)
+    )
+
+
+def saved(session: Session, limit: int, offset: int):
+    event = RecommendationEvent
+    recent = (
+        select(
+            event.mission_id,
+            event.tmdb_id,
+            event.recorded_at,
+            func.row_number()
+            .over(
+                partition_by=event.tmdb_id,
+                order_by=(event.recorded_at.desc(), event.mission_id.desc()),
+            )
+            .label("position"),
+        )
+        .where(event.kind == "saved")
+        .subquery()
+    )
+    return session.execute(
+        select(Mission, recent.c.tmdb_id, recent.c.recorded_at)
+        .join(recent, Mission.id == recent.c.mission_id)
+        .where(recent.c.position == 1)
+        .order_by(recent.c.recorded_at.desc(), recent.c.tmdb_id)
+        .offset(offset)
+        .limit(limit)
+    )
 
 
 def create(

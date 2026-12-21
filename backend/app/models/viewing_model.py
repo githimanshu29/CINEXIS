@@ -37,6 +37,7 @@ class Viewing(Base):
 
 class Answer(Base):
     __tablename__ = "viewing_answers"
+    __table_args__ = (CheckConstraint("minute BETWEEN 0 AND 1000", name="answer_minute"),)
 
     viewing_id: Mapped[UUID] = mapped_column(
         ForeignKey("viewings.id", ondelete="CASCADE"), primary_key=True
@@ -44,6 +45,8 @@ class Answer(Base):
     question_id: Mapped[str] = mapped_column(String(32), primary_key=True)
     choices: Mapped[list[str]] = mapped_column(JSONB)
     impact: Mapped[str | None] = mapped_column(String(16))
+    minute: Mapped[int | None]
+    scene_cue: Mapped[str | None] = mapped_column(String(180))
     revision: Mapped[int] = mapped_column(default=1)
     created_version: Mapped[int] = mapped_column(BigInteger, server_default="0")
     updated_at: Mapped[datetime] = mapped_column(

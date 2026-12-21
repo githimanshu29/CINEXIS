@@ -1,4 +1,4 @@
-"""Bounded routing. No path from the diary, free text or model output to execution."""
+"""Bounded routing over server-owned fictional briefs. Only typed choices leave this layer."""
 
 import asyncio
 import random
@@ -14,7 +14,12 @@ from app.llm.fixtures import fixture_transport
 from app.llm.providers import MODELS, Reply, invoke
 from app.repositories import gateway_repository as ledger
 from app.schemas.gateway_schema import (
+    DISCOVERY_PROMPT,
+    PROMPT_VERSION,
     AttemptTrace,
+    Brief,
+    BriefOption,
+    BriefRequest,
     Case,
     GatewayPreview,
     Provider,
@@ -47,6 +52,45 @@ INSTRUCTIONS = (
 )
 DEADLINE = 15.0
 
+INVESTIGATE = BRIEFS[Case.MYSTERY][1]
+SPECULATE = BRIEFS[Case.SPACE][1]
+OVERLOOKED = BRIEFS[Case.RARE][1]
+DISCOVERY = {
+    item.brief: item
+    for item in (
+        BriefOption(
+            brief=Brief.SIGNAL,
+            description="A detective follows a radio signal to solve a disappearance. The signal arrives from tomorrow.",
+            default=INVESTIGATE,
+            alternative=SPECULATE,
+        ),
+        BriefOption(
+            brief=Brief.ARCHIVE,
+            description="An overlooked film about an archivist reopening an unsolved crime. The investigation drives the story.",
+            default=OVERLOOKED,
+            alternative=INVESTIGATE,
+        ),
+        BriefOption(
+            brief=Brief.ORBIT,
+            description="An obscure first-contact story about two astronomers. Rediscovering a forgotten film matters most.",
+            default=SPECULATE,
+            alternative=OVERLOOKED,
+        ),
+    )
+}
+
+
+def local_choice(data: BriefRequest, *, failure: str | None = None) -> RouteResult:
+    choice = DISCOVERY[data.brief].default
+    return RouteResult(
+        mode="degraded" if failure else "local",
+        reason=failure or "local_requested",
+        simulated=False,
+        attempts=[],
+        skipped={},
+        **choice.model_dump(),
+    )
+
 
 def status(settings: Settings, engine: Engine | None) -> list[ProviderStatus]:
     result = []
@@ -78,9 +122,10 @@ def status(settings: Settings, engine: Engine | None) -> list[ProviderStatus]:
 
 
 async def route(
-    data: RouteRequest | GatewayPreview, settings: Settings, engine: Engine | None
+    data: RouteRequest | GatewayPreview | BriefRequest, settings: Settings, engine: Engine | None
 ) -> RouteResult:
     simulated = isinstance(data, GatewayPreview)
+    discovery = isinstance(data, BriefRequest)
     attempts = []
     skipped = {}
     answer = None
@@ -96,13 +141,29 @@ async def route(
             reason=reason,
         )
 
-    if data.case not in BRIEFS:
-        return result("local", data.case.value)
-    brief, answer = BRIEFS[data.case]
+    if discovery:
+        option = DISCOVERY[data.brief]
+        answer = option.default
+        allowed = (option.default, option.alternative)
+        prompt = (
+            "Choose the single most useful search strategy for this fictional cinema brief. "
+            "Investigation means detective work, speculation means science fiction, "
+            "low_awareness means lesser-known films. Return exactly one of these JSON objects: "
+            f"{answer.model_dump_json()} or {option.alternative.model_dump_json()}. "
+            f"Brief: {option.description}"
+        )
+        version = DISCOVERY_PROMPT
+    else:
+        if data.case not in BRIEFS:
+            return result("local", data.case.value)
+        brief, answer = BRIEFS[data.case]
+        allowed = answer
+        prompt = INSTRUCTIONS + brief
+        version = PROMPT_VERSION
     if not simulated and not data.use_model:
         return result("local", "local_requested")
     deadline = monotonic() + DEADLINE
-    limit = 2 if simulated else settings.llm_max_attempts
+    limit = 1 if discovery else 2 if simulated else settings.llm_max_attempts
     for option in status(settings, engine):
         provider = option.provider
         if data.provider is not None and provider != data.provider:
@@ -125,7 +186,7 @@ async def route(
             if not simulated:
                 try:
                     blocked = await asyncio.to_thread(
-                        ledger.reserve, engine, option, attempt_id, reason
+                        ledger.reserve, engine, option, attempt_id, reason, version
                     )
                 except SQLAlchemyError:
                     return result("degraded", "ledger_unavailable")
@@ -140,16 +201,17 @@ async def route(
             start = monotonic()
             try:
                 async with asyncio.timeout(max(0, deadline - start)):
-                    reply = await invoke(
-                        provider, key, INSTRUCTIONS + brief, answer, transport=transport
-                    )
+                    reply = await invoke(provider, key, prompt, allowed, transport=transport)
             except TimeoutError:
                 reply = Reply("timeout", Usage())
+            if discovery and reply.choice is not None and reply.choice not in allowed:
+                reply = Reply("invalid_response", reply.usage)
             trace = AttemptTrace(
                 id=attempt_id,
                 provider=provider,
                 model=option.model,
                 reason=reason,
+                prompt_version=version,
                 outcome=reply.outcome,
                 elapsed_ms=int((monotonic() - start) * 1000),
                 usage=reply.usage,

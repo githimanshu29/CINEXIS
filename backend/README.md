@@ -105,7 +105,7 @@ Evidence count measures distinct viewings, including unclear observations. Suppo
 
 ## Local scoring and audience baselines
 
-**Upgrade the development schema to 0008** with `uv run alembic upgrade head` before using readiness and saved workflows. Migration 0004 added predictions, 0005 added the shared inference ledger, 0006 added missions and LangGraph checkpoints, 0007 added scheduling and recommendation events and 0008 adds corrections and the discovery diary. Rolling back drops the corresponding records. Preview endpoints require no database, catalogue or model credentials.
+**Upgrade the development schema to 0009** with `uv run alembic upgrade head` before using readiness and saved workflows. Migration 0004 added predictions, 0005 added the shared inference ledger, 0006 added missions and LangGraph checkpoints, 0007 added scheduling and recommendation events, 0008 added corrections and the discovery diary, and 0009 adds scene cues, minutes and dismissal reasons. Rolling back drops the corresponding records. Preview endpoints require no database, catalogue or model credentials.
 
 In [/docs](http://127.0.0.1:8000/docs), expand **Taste scoring**. Run `POST /shortlists/preview` with its example. The first candidate matches on pacing and partially matches on tension. Its fit is 0.8333 over two of five dimensions. Change the history's preferred pace to fast and candidate 302 moves up. IDs in preview and shortlist requests are caller-supplied. These local calculations never verify IDs or fetch movie features.
 
@@ -132,7 +132,7 @@ The report skips missing outcomes and invalid chronology. Calibration fits a lin
 
 ### Evaluate personal rating estimates
 
-Run `uv sync --locked` in backend. API 0.9.0 adds a read-only scikit-learn experiment. Use migration 0008 with API 0.10.0.
+Run `uv sync --locked` in backend. API 0.9.0 adds a read-only scikit-learn experiment. Use migration 0009 with API 0.12.0.
 
 | Entry point | Data and behaviour |
 |---|---|
@@ -144,7 +144,7 @@ Read the [fixed comparison rules](app/evaluation/PROTOCOL.md) and [development r
 
 ## LLM gateway
 
-From backend run `uv sync --locked` after updating dependencies. The gateway suggests one tool for a fixed fictional film brief. It cannot run a specialist, search for movies or access the diary. Movie ranking remains local.
+From backend run `uv sync --locked` after updating dependencies. The standalone gateway endpoints suggest a tool for a fixed fictional film brief. Saved missions can now use the same adapters to select and run a permitted discovery strategy. The gateway has no diary access. Movie ranking remains local.
 
 | Route | Try it in /docs |
 |---|---|
@@ -158,7 +158,23 @@ Preview scenarios include success, invalid_json, unsupported, refusal, rate_limi
 
 Use backend/.env and the names in .env.example. For a verified free-only provider, set its key and corresponding FREE_ONLY flag, migrate the database and restart. Keep the limits at 1 for a single attempt. With explicit permission to send the synthetic example, use `{"case":"locked_room","provider":"gemini","use_model":true}`. Reset the flag to false and restart after an isolated test. Never send private data to a provider.
 
-Daily and minute ceilings count reservations over rolling 24-hour and 60-second windows per provider and database. Quota from other applications is invisible. Limit zero disables live use. The default request budget is one attempt. At most two attempts are configurable, including any retry or fallback. Omitting provider allows automatic selection in Gemini then Groq order. Refusals and malformed answers stop immediately. Provider timeouts, unavailable quotas or missing accounting return a labelled local result. A blocked or failed route never reports a completed specialist. The ledger contains no prompts, raw provider messages, keys or check-in data. Dropping the ledger resets the counters, so avoid downgrades against an active account.
+Daily and minute ceilings count reservations over rolling 24-hour and 60-second windows per provider and database. Quota from other applications is invisible. Limit zero disables live use. For /gateway/route the default request budget is one attempt. At most two attempts are configurable, including any retry or fallback. Omitting provider allows automatic selection in Gemini then Groq order. Refusals and malformed answers stop immediately. Provider timeouts, unavailable quotas or missing accounting return a labelled local result. A blocked or failed route never reports a completed specialist. The ledger contains no prompts, raw provider messages, keys or check-in data. Dropping the ledger resets the counters, so avoid downgrades against an active account.
+
+## Optional model routing for discovery
+
+API 0.12.0 keeps migration 0009 and the existing graph. GET /missions/briefs lists three fictional prompts, each with two strategies. Try `POST /missions/preview` with `{"routing":{"brief":"signal_mystery"}}`. The local default selects investigation and returns fixture IDs 301 and 302. Preview rejects live opt-in. No credentials are required.
+
+| Brief | Local default | Permitted alternative |
+|---|---|---|
+| signal_mystery | Investigation thriller | Speculative science fiction |
+| forgotten_case | Hidden Gems | Investigation thriller |
+| lost_transmission | Speculative science fiction | Hidden Gems |
+
+For a saved mission, use `POST /missions` with the same body and a fresh client UUID in `id`. Add year, language, runtime, exclusions, context or observations as usual. The brief supplies intent. Do not combine it with manual agents, an explicit focus or another intent. Ordinary filters and explicit specialists bypass model routing.
+
+To request one model choice on a verified free-only project, use `{"routing":{"brief":"signal_mystery","provider":"gemini","use_model":true}}`. This also works inside the mission template of PUT /autonomy. An enabled schedule with this option can request one model decision per new due slot. Leave it off for local routing. Both processes need the same database for shared limits. Only server-owned fictional text and the allowed strategies go to the model. The selected brief can be inferred from that text. No user text, profile, catalogue results or watch history go to inference. TMDB still receives ordinary discovery parameters.
+
+Check `routing.mode`, `routing.reason`, `routing.attempts` and `routing.skipped`. A live decision selects a strategy. Check the graph trace separately to see if it found a movie to inspect and actually ran a specialist. A refusal, disallowed choice, missing opt-in or depleted budget uses the local default and marks degraded mode when a model was requested. Retries reuse the persisted choice. If an earlier process may have sent a request but lost its decision, recovery uses the local default with `routing_interrupted`. No mission retries an uncertain model call. The first-choice decision does not write memory or affect the scoring formula.
 
 ## Manual discovery with LangGraph
 
@@ -172,7 +188,7 @@ Run `uv sync --locked` from backend. In [/docs](http://127.0.0.1:8000/docs) open
 | POST /missions/{id}/resume | Continue a paused, retryable or expired mission. Concurrent active resume returns 409. |
 | POST /missions/{id}/cancel | Prevent further tool calls and publication. An in-flight HTTP request may still finish. Terminal requests return the stored report. |
 
-For a saved mission configure TMDB and a dedicated PostgreSQL database. Apply all migrations through 0008 first. Migration 0006 introduced the checkpoint tables. Migration 0006 owns the tables missions, checkpoints, checkpoint_blobs, checkpoint_writes and checkpoint_migrations in the application schema. Use a separate schema if another application already owns those names. A downgrade removes those tables and recovery history.
+For a saved mission configure TMDB and a dedicated PostgreSQL database. Apply all migrations through 0009 first. Migration 0006 introduced the checkpoint tables. Migration 0006 owns the tables missions, checkpoints, checkpoint_blobs, checkpoint_writes and checkpoint_migrations in the application schema. Use a separate schema if another application already owns those names. A downgrade removes those tables and recovery history.
 
 To try recovery, generate an ID with `[guid]::NewGuid()` in PowerShell. Replace the example UUID below and submit to POST /missions. When status is paused, restart the API and call the resume endpoint with the same UUID. A nonempty discovery page allows a pause before the first details request. Inspect the trace for one search. An empty page completes immediately.
 
@@ -187,7 +203,7 @@ To try recovery, generate an ID with `[guid]::NewGuid()` in PowerShell. Replace 
 }
 ~~~
 
-**Intent** accepts filters, thriller, investigation or specialists. Filters bypasses all policies. Thriller requires a verified Thriller genre. Investigation additionally requires a supported investigation keyword. Year bounds and maximum runtime are inclusive. Missing evidence for a requested constraint excludes the film. Send an exclude list of IDs or limit from 1 to 5. The optional observations array uses the existing shortlist candidate format. It can enrich verified matches with permitted self-authored features or audience ratings. It cannot nominate films.
+**Intent** accepts filters, thriller, investigation, specialists or brief. Filters bypasses all policies. Thriller requires a verified Thriller genre. Investigation additionally requires a supported investigation keyword. Year bounds and maximum runtime are inclusive. Missing evidence for a requested constraint excludes the film. Send an exclude list of IDs or limit from 1 to 5. The optional observations array uses the existing shortlist candidate format. It can enrich verified matches with permitted self-authored features or audience ratings. It cannot nominate films.
 
 The workflow reads a single [TMDB Discover](https://developer.themoviedb.org/reference/discover-movie) page and inspects up to nine distinct non-excluded IDs. All calls including retries draw from a budget of 12 across three execution attempts. Each attempt has a 90-second deadline checked before calls and publication. TMDB errors can leave a retryable mission. Scheduled execution requires the separate local tick command. Inspect status and reason even on HTTP 200. Completed reports store the ranking at publication. Since API 0.10.0 publication also freezes eligible first forecasts in the same transaction. Display, watching and feedback remain explicit.
 
@@ -209,7 +225,7 @@ Glass Ledger receives three endorsements and one pacing comparison. Each movie h
 - Explicit thriller or investigation intent requires Thriller support even when other agents agree. Optional sci_fi_focus requires Sci-Fi support and a matching keyword. Choose speculation, relationships, world_building or spectacle. A Sci-Fi genre alone supports only a general Sci-Fi request.
 - Hidden Gems compares positive vote counts for at least three unique films passing the common detail filters before seen suppression and specialist decisions. Only counts strictly below the median qualify. The reference is this small inspected pool. Votes provide no evidence of personal fit, obscurity across the full catalogue or quality.
 - To try a temporary override add `"context":{"preferences":{"pacing":"fast"},"expires_at":"2031-06-01T18:30:00Z"}` using a future timestamp with a timezone. It applies only to this mission before the cutoff. At or after expiry the scorer uses the current profile. Expiry does not erase historical inputs or reports. Context never updates the profile.
-- Graph manual-2 inspects the pool before evaluating specialists. Existing completed reports remain readable. Finish any manual-1 runs on their original version before updating. Resuming incompatible saved work returns 409. Scheduled discovery and the updated mission reads require migration 0008.
+- Graph manual-2 inspects the pool before evaluating specialists. Existing completed reports remain readable. Finish any manual-1 runs on their original version before updating. Resuming incompatible saved work returns 409. Scheduled discovery and the updated mission reads require migration 0009.
 
 This milestone uses structured controls, deterministic routing, three rule-based specialists and local scoring. It does not send a prompt, profile or check-in to a model. TMDB receives only discovery parameters and detail IDs. Genre alone cannot identify a person's desired pace or a movie's tension level. An unscored item remains labelled. The results are bounded by page coverage and keyword availability.
 
@@ -234,7 +250,7 @@ The scheduler is off by default. Run `uv sync --locked` and `uv run alembic upgr
 2. From backend, run `uv run --locked python -m app.scheduling` for one due check or add `--watch` to repeat checks every minute. Stop with Ctrl+C. Alternatively use Windows Task Scheduler to start the absolute path of backend/.venv/Scripts/python.exe with arguments `-m app.scheduling` and the backend folder as Start in. Repeat every five minutes. Update the paths after renaming the project. The API process can be stopped. The computer must be running.
 3. GET /autonomy shows the UTC cursor and latest scheduled mission ID. GET /autonomy/latest returns the last completed automatic report. Run Now uses POST /missions with the mission object and a new client UUID. It works while automation is paused and leaves the cursor alone. Cancel either kind with POST /missions/{id}/cancel.
 4. To pause or resume, PUT the current revision and full settings with paused true or false. Save the revision from the response. A stale edit returns 409. Set enabled and paused both false to disable. Replacing the schedule or template cancels unfinished automatic work and plans the next future slot. For weekly runs add `"frequency":"weekly","weekday":0` for Monday through 6 for Sunday.
-5. POST /missions/{id}/events with `{"kind":"shown","tmdb_id":301}` only when that film from the published results actually appears. Use the real returned ID. Dismissed films (kind dismissed) are suppressed in both modes. Shown films are suppressed only in scheduled results. These records persist. GET /activity/daily accepts an optional YYYY-MM-DD day in the configured timezone. It counts missions started that day, their current outcomes and lifetime reservations, and events recorded that day.
+5. POST /missions/{id}/events with `{"kind":"shown","tmdb_id":301}` only when that film from the published results actually appears. Use the real returned ID. Dismissals without a reason, already_seen and never_show_again suppress in both modes. A wrong_mood or unavailable dismissal is local to its report. Shown films are suppressed only in scheduled results. These records persist. GET /activity/daily accepts an optional YYYY-MM-DD day in the configured timezone. It counts missions started that day, their current outcomes and lifetime reservations, and events recorded that day.
 
 A missed series becomes one latest due slot. A retry for older work yields to a newer due slot. A pause can stop the next reservation or publication. An in-flight HTTP request may finish. Only scheduler checks can resume scheduled work. The three-attempt and twelve-call limits still apply. A repeated daylight-saving time runs once at its first occurrence. A missing time moves forward by the clock gap.
 
@@ -242,7 +258,7 @@ Optional `signals_region` in a saved mission or template, for example IN, reques
 
 ## Viewing corrections and discovery diary
 
-Apply migration 0008 before running API 0.10.0. Downgrade to 0007 refuses to discard edited viewing metadata, new event data or diary rows. Back up a personal database before any migration.
+Apply migration 0009 before running API 0.12.0. Downgrade to 0007 refuses to discard edited viewing metadata, new event data or diary rows. Back up a personal database before any migration.
 
 1. Publish a saved manual or scheduled mission. For returned movies with observations and either an audience rating or lasting personal fit, publication freezes the first available estimate per film. Temporary preferences only affect the mission ranking. Existing predictions stay fixed. Unscored films without audience data have no new forecast. Previews and old reports create none.
 2. Read `GET /missions/{id}/diary` for each card's rank, fit, coverage, first prediction available at publication, reported events and optional viewing. Reading does not mark a display. Use `POST /missions/{id}/events` with the actual returned ID and optionally a position from 1 to 5 on the first shown receipt. Repeating a shown receipt with a different position returns 409. Saved and ignored are also explicit event kinds. Neither suppresses a film by itself. Silence is unknown.
@@ -254,12 +270,29 @@ Apply migration 0008 before running API 0.10.0. Downgrade to 0007 refuses to dis
 
 Review the [backend audit](SLICE-1-AUDIT.md) and [reserved results](app/evaluation/FINAL.md). The CLI still runs development examples only.
 
+## Before connecting a client
+
+API 0.12.0 requires migration 0009. Apply it with `uv run --locked alembic upgrade head` and check GET /ready. Use only a trusted local interface. This single-owner backend has no login. Keep credentials, TMDB access and model policy on the server.
+
+| Operation | Contract |
+|---|---|
+| GET /missions | Newest first. Optional status and scheduled filters. Pagination uses limit 1–100, default 20, and offset starting at 0. Each summary links to GET /missions/{id} without exposing its request or diary. |
+| GET /missions/saved | Most recent explicit save per movie, newest first. Same pagination. Saves are historical receipts and can include watched films. |
+| POST /missions/{id}/replacement | Supply `{"id":"<new UUID>"}` with an actual UUID. One manual alternative reuses the original strategy, filters, observations and context expiry. It excludes every source card, makes no model request and leaves the schedule unchanged. Retry with the same replacement UUID. |
+| POST /missions/{id}/events | Optional dismissal reason wrong_mood, unavailable, already_seen or never_show_again. The first receipt is immutable. Conflicting retries get 409. A shown receipt still suppresses scheduled repeats independently. |
+| POST /missions or saved schedule template | Optional origin_country accepts two uppercase letters and requires matching detail evidence. Original language remains separate. Set diversify_languages true to prefer a new known language only among ties. rank_before_diversity exposes the original order. |
+| GET /viewings/{id} and answer writes | question_version 2, profile_version and learning show current contributions for this viewing. A saved answer can have no lasting effect. The check-in response omits the forecast. |
+
+Cards include poster_url, poster_is_placeholder, countries, fit_label and coverage. Use /movies/placeholder.svg on image loading failure. The [TMDB configuration](https://developer.themoviedb.org/docs/image-basics) request counts towards the twelve-call mission limit. With both feeds, poster paths in search and a cold cache, up to eight films are inspected to leave a slot for configuration. A failed configuration lookup does not discard candidates. The shortfall field is the requested limit minus the returned count. Inspect rejected and signals for details. Missing movie features remain unknown. No audience ratings or taste attributes are inferred from genres or posters.
+
+Check-in questions now include admiration, viewing_context and a user-chosen moment. Finished films add first_half, turning_point and climax. Follow accepts_scene for optional minute (integer 0–1000) and scene_cue (1–180 trimmed characters). Send choices and any cue, minute and impact together on PUT. Omitting a previously supplied optional field clears it. The scene cue stays in the viewing answer. Do not send it to inference or analytics. Revision 0009 refuses to downgrade while newer answer content or dismissal reasons exist.
+
 ## Backend delivery order
 
 1. **Catalogue and check-ins** — verify a search, a detail lookup, a manual viewing, a linked viewing, a rewatch and contradictory feedback. Synthetic transport tests cover this flow. Live TMDB and Neon checks need local credentials.
 2. **Evidence before inference** — the five-dimension profile now replays retained observations, protects versioned edits and keeps corrections separate from the viewing diary. Test the no-save preview or the PostgreSQL integration suite.
 3. **Scoring and evaluation** — local fit, frozen first estimates and two audience baselines are available. Ridge estimates and a development retrieval benchmark are available for offline evaluation.
-4. **Gateway and agent workflows** — synthetic gateway routing and a manual LangGraph discovery mission are available. Opt-in local scheduled discovery uses the same mission execution service.
+4. **Gateway and agent workflows** — optional routing of fictional briefs can drive a manual LangGraph discovery mission. Opt-in local scheduled discovery uses the same mission execution service.
 
 ## Development checks
 

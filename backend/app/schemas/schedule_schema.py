@@ -50,9 +50,12 @@ class Event(Input):
     tmdb_id: FilmId
     kind: Literal["shown", "dismissed", "saved", "ignored"]
     position: int | None = Field(default=None, ge=1, le=5, strict=True)
+    reason: Literal["wrong_mood", "unavailable", "already_seen", "never_show_again"] | None = None
 
     @model_validator(mode="after")
     def only_on_display(self) -> Self:
+        if self.reason is not None and self.kind != "dismissed":
+            raise ValueError("Only dismissed events have a dismissal reason")
         if self.position is not None and self.kind != "shown":
             raise ValueError("Only shown events can specify a position")
         return self

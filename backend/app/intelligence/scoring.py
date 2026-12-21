@@ -101,6 +101,7 @@ def rank(
     seen: set[int],
     *,
     context: dict[Dimension, str] | None = None,
+    languages: dict[int, str | None] | None = None,
 ) -> Shortlist:
     unique = {film.tmdb_id: film for film in data.candidates}
     blocked = set(data.exclude)
@@ -113,11 +114,33 @@ def rank(
             excluded[key] = "already_logged"
         else:
             results.append(score(unique[key], profile, context=context))
+    ordered = sorted(results, key=_order)
+    if languages:
+        # Only reorder exact score/coverage ties. Unknown language earns no novelty bonus.
+        remaining = list(ordered)
+        represented = set()
+        positions = {item.tmdb_id: n for n, item in enumerate(ordered, 1)}
+        ordered = []
+        while remaining and len(ordered) < data.limit:
+            best = remaining[0]
+            key = _order(best)[:-1]
+            for option in remaining:
+                if _order(option)[:-1] != key:
+                    break
+                language = languages.get(option.tmdb_id)
+                if language and language not in represented:
+                    best = option
+                    break
+            remaining.remove(best)
+            represented.add(languages.get(best.tmdb_id))
+            ordered.append(
+                best.model_copy(update={"rank_before_diversity": positions[best.tmdb_id]})
+            )
     return Shortlist(
         profile_version=profile.version,
         rules_version=profile.rules_version,
         scorer_version=SCORER_VERSION,
-        results=sorted(results, key=_order)[: data.limit],
+        results=ordered[: data.limit],
         excluded=excluded,
         duplicates=len(data.candidates) - len(unique),
         eligible=len(results),

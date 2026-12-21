@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from app.agents.registry import REGISTRY
+from app.config.database import Settings
 from app.orchestration import mission_graph
 from app.repositories import mission_repository as missions
 from app.repositories import schedule_repository as repo
@@ -61,7 +62,9 @@ def update(session: Session, data: ScheduleUpdate) -> ScheduleView:
         return _view(session, row)
 
 
-def tick(session: Session, client: TmdbClient) -> MissionView | None:
+def tick(
+    session: Session, client: TmdbClient, settings: Settings | None = None
+) -> MissionView | None:
     """Run at most one due slot or one retry. Never hold the schedule lock during HTTP."""
     with session.begin():
         row = repo.settings(session, lock=True)
@@ -90,7 +93,9 @@ def tick(session: Session, client: TmdbClient) -> MissionView | None:
             return None
         attempt = mission.attempts
         fresh = mission.catalogue_calls == 0
-    return mission_service.execute_claim(session, spec, client, attempt, fresh=fresh)
+    return mission_service.execute_claim(
+        session, spec, client, attempt, fresh=fresh, settings=settings
+    )
 
 
 def latest(session: Session) -> MissionView | None:
@@ -108,6 +113,8 @@ def record(session: Session, key: UUID, event: Event) -> EventReceipt:
         saved = repo.record(session, key, event)
         if saved.position != event.position:
             raise missions.MissionConflict("First display position already recorded")
+        if saved.reason != event.reason:
+            raise missions.MissionConflict("Dismissal reason already recorded")
         return EventReceipt(mission_id=key, recorded_at=saved.recorded_at, **event.model_dump())
 
 

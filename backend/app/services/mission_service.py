@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agents import registry, sci_fi, thriller
+from app.config.database import Settings
 from app.intelligence.scoring import rank
 from app.memory.dimensions import DIMENSIONS
 from app.orchestration import mission_graph as graph
@@ -24,11 +25,19 @@ from app.schemas.mission_schema import (
     MissionPreview,
     MissionView,
     Nomination,
+    RunSummary,
+    SavedCard,
     Step,
 )
 from app.schemas.profile_schema import TasteProfile
 from app.schemas.scoring_schema import Candidate, Pool
-from app.services import prediction_service, profile_service
+from app.services import (
+    gateway_service,
+    mission_routing,
+    movie_service,
+    prediction_service,
+    profile_service,
+)
 from app.services.discovery_catalogue import DiscoveryCatalogue, FixtureCatalogue
 from app.services.tmdb import CatalogueError, TmdbClient
 
@@ -59,6 +68,7 @@ def _rank(
     observations: list[Candidate],
     now: datetime,
     suppressed: dict[int, str] | None = None,
+    images: dict | None = None,
 ) -> dict:
     started = monotonic()
     report = _summary(state)
@@ -96,7 +106,18 @@ def _rank(
     active = spec.context is not None and now < spec.context.expires_at
     report["context_status"] = "active" if active else ("expired" if spec.context else "absent")
     report["context_checked_at"] = now.isoformat()
-    ranked = rank(pool, profile, seen, context=spec.context.preferences if active else None)
+    languages = (
+        {k: film.language for k, (film, _, _) in films.items()}
+        if spec.diversify_languages
+        else None
+    )
+    ranked = rank(
+        pool,
+        profile,
+        seen,
+        context=spec.context.preferences if active else None,
+        languages=languages,
+    )
     rejected.update({str(k): v for k, v in ranked.excluded.items()})
     cards = []
     for movie in ranked.results:
@@ -112,12 +133,22 @@ def _rank(
         if "thriller" in sources and "psychological_tension" in missing:
             caution = "Thriller genre does not establish how intense this film feels."
         explanation = movie.explanation
+        if (
+            movie.rank_before_diversity is not None
+            and movie.rank_before_diversity != len(cards) + 1
+        ):
+            explanation += " Language variety changed the order among tied films."
         if any(c.preference_status == "temporary" for c in movie.contributions):
             explanation += " Includes a temporary preference."
         if "hidden_gems" in sources:
             explanation += " Fewer votes than the inspected median. This measures recognition only."
+        poster = movie_service.image_url(images or {}, film.poster_path, "poster")
         cards.append(
             Card(
+                rank_before_diversity=movie.rank_before_diversity,
+                poster_url=poster or movie_service.PLACEHOLDER,
+                poster_is_placeholder=poster is None,
+                countries=film.countries,
                 tmdb_id=film.tmdb_id,
                 title=film.title,
                 year=film.year,
@@ -161,6 +192,7 @@ def _rank(
         node="rank", action=f"{len(cards)} selected", elapsed_ms=int((monotonic() - started) * 1000)
     )
     report.update(
+        shortfall=spec.limit - len(cards),
         trace=[*report["trace"], step.model_dump()],
         results=cards,
         rejected=rejected,
@@ -172,6 +204,10 @@ def _rank(
 
 
 def preview(data: MissionPreview, *, catalogue: FixtureCatalogue | None = None) -> MissionView:
+    choice = None
+    if data.routing:
+        choice = gateway_service.local_choice(data.routing)
+        data = mission_routing.apply_choice(data, choice)
     profile = profile_service.preview(data.history)
     catalogue = catalogue or FixtureCatalogue()
     with tracing_context(enabled=False):
@@ -182,6 +218,7 @@ def preview(data: MissionPreview, *, catalogue: FixtureCatalogue | None = None) 
     report = _rank(data, state, profile, set(data.seen), catalogue.observations, datetime.now(UTC))
     return MissionView(
         id=None,
+        routing=choice,
         source="fixture",
         status="completed",
         attempts=1,
@@ -204,7 +241,7 @@ def view(row) -> MissionView:
         reason=row.reason,
         created_at=row.created_at,
         completed_at=row.completed_at,
-        **(row.report or _summary({})),
+        **(_summary({}) | row.report),
     )
     # Publication remains historical. Feed badges shown later must age out.
     now = datetime.now(UTC)
@@ -221,15 +258,77 @@ def read(session: Session, key: UUID) -> MissionView:
     return view(repo.get(session, key))
 
 
-def start(session: Session, spec: MissionCreate, client: TmdbClient) -> MissionView:
+def history(
+    session: Session, limit: int, offset: int, status: str | None, scheduled: bool | None
+) -> list[RunSummary]:
+    items = []
+    for row in repo.history(session, limit, offset, status, scheduled):
+        route = row.report.get("routing") or {}
+        items.append(
+            RunSummary(
+                id=row.id,
+                created_at=row.created_at,
+                scheduled_for=row.scheduled_for,
+                intent=row.spec["intent"],
+                status=row.status,
+                reason=row.reason,
+                catalogue_calls=row.catalogue_calls,
+                result_count=len(row.report.get("results", [])),
+                selected_agents=row.report.get("selected_agents", []),
+                routing_mode=route.get("mode"),
+                model_attempts=len(route.get("attempts", [])),
+            )
+        )
+    return items
+
+
+def saved(session: Session, limit: int, offset: int) -> list[SavedCard]:
+    return [
+        SavedCard(mission_id=row.id, saved_at=saved_at, card=card)
+        for row, key, saved_at in repo.saved(session, limit, offset)
+        for card in row.report.get("results", [])
+        if card["tmdb_id"] == key
+    ]
+
+
+def replacement(session: Session, source: UUID, key: UUID, client: TmdbClient) -> MissionView:
+    with session.begin():
+        row = repo.get(session, source)
+        if row.status != "completed" or not row.report["results"]:
+            raise repo.MissionConflict("A replacement requires a published shortlist")
+        spec = MissionCreate(id=source, **row.spec)
+        if spec.routing:
+            from app.schemas.gateway_schema import RouteResult
+
+            try:
+                spec = mission_routing.apply_choice(
+                    spec, RouteResult.model_validate(row.report.get("routing"))
+                )
+            except (ValueError, repo.Stopped) as exc:
+                raise repo.MissionConflict("Original strategy unavailable") from exc
+        excluded = sorted(set(spec.exclude) | {card["tmdb_id"] for card in row.report["results"]})
+        if len(excluded) > 500:
+            raise repo.MissionConflict("Replacement exceeds the exclusion limit")
+        fresh = MissionCreate.model_validate(
+            spec.model_dump()
+            | {"id": key, "limit": 1, "pause_after_search": False, "exclude": excluded}
+        )
+    return start(session, fresh, client)
+
+
+def start(
+    session: Session, spec: MissionCreate, client: TmdbClient, settings: Settings | None = None
+) -> MissionView:
     with session.begin():
         row, created = repo.create(session, spec, graph.VERSION)
         if not created:
             return view(row)
-    return execute_claim(session, spec, client, 1)
+    return execute_claim(session, spec, client, 1, settings=settings)
 
 
-def resume(session: Session, key: UUID, client: TmdbClient) -> MissionView:
+def resume(
+    session: Session, key: UUID, client: TmdbClient, settings: Settings | None = None
+) -> MissionView:
     with session.begin():
         row = repo.get(session, key, lock=True)
         if row.scheduled_for is not None and row.status in {"running", "paused", "retryable"}:
@@ -239,7 +338,7 @@ def resume(session: Session, key: UUID, client: TmdbClient) -> MissionView:
         spec = MissionCreate(id=key, **row.spec)
         attempt = row.attempts
         fresh = row.catalogue_calls == 0
-    return execute_claim(session, spec, client, attempt, fresh=fresh)
+    return execute_claim(session, spec, client, attempt, fresh=fresh, settings=settings)
 
 
 def cancel(session: Session, key: UUID) -> MissionView:
@@ -264,10 +363,14 @@ def _save_progress(session, spec, attempt, state, status, reason):
             failures = list(row.report.get("failures", []))
             if status in {"retryable", "failed"}:
                 node = "checkpoint"
+                if reason == "invalid_routing_decision":
+                    node = "route"
+                    # Never serialize a damaged decision back into the failure response.
+                    row.report = {}
                 if reason.startswith("catalogue_"):
                     node = "inspect" if state.get("pending") else "search"
                 failures.append(Failure(attempt=attempt, node=node, reason=reason).model_dump())
-            row.report = _summary(state) | {"failures": failures}
+            row.report = row.report | _summary(state) | {"failures": failures}
             if status == "failed":
                 repo.clear(session, spec.id)
         return view(row)
@@ -277,7 +380,7 @@ def _publication_time(session: Session) -> datetime:
     return session.scalar(select(func.clock_timestamp()))
 
 
-def _publish(session, spec, attempt, state):
+def _publish(session, spec, attempt, state, images=None):
     with session.begin():
         row = repo.get(session, spec.id, lock=True)
         repo.check(session, row, attempt)
@@ -287,15 +390,20 @@ def _publish(session, spec, attempt, state):
         ids = {int(key) for key in state["accepted"]}
         seen = prediction_repository.logged_ids(session, ids)
         suppressed = schedule_repository.suppressed(session, ids, row.scheduled_for is not None)
-        row.report = _rank(
-            spec,
-            state,
-            profile,
-            seen,
-            spec.observations,
-            _publication_time(session),
-            suppressed,
-        ) | {"failures": row.report.get("failures", [])}
+        row.report = (
+            row.report
+            | _rank(
+                spec,
+                state,
+                profile,
+                seen,
+                spec.observations,
+                _publication_time(session),
+                suppressed,
+                images,
+            )
+            | {"failures": row.report.get("failures", [])}
+        )
         prediction_service.freeze_shortlist(
             session, row.report["results"], spec.observations, profile
         )
@@ -309,7 +417,13 @@ def _publish(session, spec, attempt, state):
 
 
 def execute_claim(
-    session: Session, spec: MissionCreate, client: TmdbClient, attempt: int, *, fresh: bool = True
+    session: Session,
+    spec: MissionCreate,
+    client: TmdbClient,
+    attempt: int,
+    *,
+    fresh: bool = True,
+    settings: Settings | None = None,
 ) -> MissionView:
     config = {"configurable": {"thread_id": str(spec.id)}, "recursion_limit": 32}
     state = {}
@@ -318,6 +432,7 @@ def execute_claim(
         repo.reserve_call(session, spec.id, attempt)
 
     try:
+        spec = mission_routing.resolve(session, spec, attempt, settings)
         with tracing_context(enabled=False), repo.checkpoints(session) as saver:
             workflow = graph.build(
                 spec,
@@ -339,7 +454,14 @@ def execute_claim(
                 state = snapshot.values
             if snapshot.next:
                 return _save_progress(session, spec, attempt, state, "paused", "after_search")
-        return _publish(session, spec, attempt, state)
+        images = {}
+        if any(f.get("poster_path") for f in state.get("films", [])):
+            try:
+                images = client.image_config(before_call=reserve)
+            except repo.Stopped as exc:
+                if str(exc) != "catalogue_budget":
+                    raise
+        return _publish(session, spec, attempt, state, images)
     except CatalogueError as exc:
         return _save_progress(session, spec, attempt, state, "retryable", f"catalogue_{exc.status}")
     except repo.SchedulePaused:

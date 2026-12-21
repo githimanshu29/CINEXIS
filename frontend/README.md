@@ -1,0 +1,61 @@
+# CINEXIS web
+
+Run the local FastAPI application in one PowerShell terminal from the repository root.
+
+```powershell
+Set-Location backend
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In another terminal use Node 24 and pnpm 10.34.10.
+
+```powershell
+Set-Location frontend
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open http://127.0.0.1:3000. To use the pinned pnpm version without installing it globally, substitute `npx --yes pnpm@10.34.10` for `pnpm`. Keep both servers local. The API has no user authentication. Set CINEXIS_API_URL only in the Next.js server environment to change the FastAPI origin. Never place provider keys in the browser.
+
+The four spotlight titles and curated shelf work without FastAPI. Arrows, touch swipes and the progress segments change the spotlight. Ctrl+K or Cmd+K opens search. Typing searches the bundled titles. Submitting also queries TMDB through FastAPI. Watchlist bookmarks live in localStorage for the current browser origin and can be removed in Library. They are separate from mission event receipts.
+
+Tune picks creates a real manual discovery mission, without model routing. Log viewing writes a viewing. Save answer writes the selected check-in answer. Those actions need a configured backend and can affect future recommendations. Library and Activity show the most recent 20 records in each history. Taste profile is read-only. Activity includes scheduled runs but does not change the schedule.
+
+## Checks
+
+```powershell
+pnpm check
+pnpm lint
+pnpm test
+pnpm build
+pnpm exec playwright install chromium
+pnpm e2e
+```
+
+Alternatively set CINEXIS_CHROMIUM to an installed Chromium executable. Playwright runs the production build on 127.0.0.1:3107 with an unreachable API origin and synthetic network fixtures. A successful suite doesn't verify live TMDB or database access.
+
+## Artwork for the local study build
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. Posters and two backdrops come from TMDB. The remaining stills and avatar use the sources below. All artwork belongs to its respective owners. Review the rights and attribution before any public distribution.
+
+- [335984.jpg](https://image.tmdb.org/t/p/w500/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg)
+- [157336.jpg](https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg)
+- [329865.jpg](https://image.tmdb.org/t/p/w500/x2FJsf1ElAgr63Y3PNPtJrcmpoe.jpg)
+- [496243.jpg](https://image.tmdb.org/t/p/w500/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg)
+- [27205.jpg](https://image.tmdb.org/t/p/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg)
+- [155.jpg](https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg)
+- [313369.jpg](https://image.tmdb.org/t/p/w500/uDO8zWDhfWwoFdKS4fzkUJt0Rf0.jpg)
+- [414906.jpg](https://image.tmdb.org/t/p/w500/74xTEgt7R36Fpooo50r9T25onhq.jpg)
+- [872585.jpg](https://image.tmdb.org/t/p/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg)
+- [244786.jpg](https://image.tmdb.org/t/p/w500/7fn624j5lj3xTme2SgiLCeuedmO.jpg)
+- [603.jpg](https://image.tmdb.org/t/p/w500/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg)
+- [76341.jpg](https://image.tmdb.org/t/p/w500/8tZYtuWezp8JbcsvHYO0O46tFbo.jpg)
+- [569094.jpg](https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg)
+- [438631.jpg](https://image.tmdb.org/t/p/w500/d5NXSklXo0qyIYkgV94XAgMIckC.jpg)
+- [680.jpg](https://image.tmdb.org/t/p/w500/d5iIlFn5s0ImszYzBPb8JPIfbXD.jpg)
+- [dunep.jpg](https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg)
+- [inter.jpg](https://image.tmdb.org/t/p/original/xJHokMbljvjADYdit5fK5VQsXEG.jpg)
+- [dune3.jpg](https://image.tmdb.org/t/p/original/jYEW5xZkZk2WTrdbMGAPFuBqbDc.jpg)
+- [paul4.jpg](https://images.alphacoders.com/134/1344609.jpeg)
+- [k2.jpg](https://wallpapers.com/images/file/blade-runner-2049-officer-k-desert-jl9pg83k2al6ge1b.jpg)
+- [k4.jpg](https://wallpaper.forfun.com/fetch/7c/7c02208e2ec18920e2d78725ce86886d.jpeg)

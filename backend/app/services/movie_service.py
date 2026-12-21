@@ -20,12 +20,18 @@ def _year(value: object) -> int | None:
         return None
 
 
-def _artwork(client: TmdbClient, path: object, kind: str) -> str | None:
+def image_path(path: object) -> str | None:
     if not isinstance(path, str) or not re.fullmatch(
         r"/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)", path
     ):
         return None
-    config = client.image_config()
+    return path
+
+
+def image_url(config: dict, path: object, kind: str) -> str | None:
+    path = image_path(path)
+    if not path:
+        return None
     sizes = config.get(f"{kind}_sizes")
     size = "w500" if kind == "poster" else "w780"
     if config.get("secure_base_url") != "https://image.tmdb.org/t/p/":
@@ -33,6 +39,10 @@ def _artwork(client: TmdbClient, path: object, kind: str) -> str | None:
     if not isinstance(sizes, list) or size not in sizes:
         return None
     return f"https://image.tmdb.org/t/p/{size}{path}"
+
+
+def _artwork(client: TmdbClient, path: object, kind: str) -> str | None:
+    return image_url(client.image_config(), path, kind) if image_path(path) else None
 
 
 def _summary(client: TmdbClient, row: dict) -> MovieSummary:

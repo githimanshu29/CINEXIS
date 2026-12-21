@@ -13,7 +13,12 @@ ASPECTS = (
     "ideas",
     "visuals",
     "emotion",
+    "dialogue",
+    "music",
+    "cinematography",
+    "theme",
     "other",
+    "nothing",
 )
 FEELINGS = ("gripped", "curious", "moved", "confused", "bored", "uncomfortable", "other")
 
@@ -30,6 +35,7 @@ def questions(status: Status) -> list[Question]:
         result.append(
             Question(
                 id="stopped_reason",
+                accepts_scene=True,
                 prompt="What made you stop?",
                 options=(
                     "interrupted",
@@ -50,6 +56,7 @@ def questions(status: Status) -> list[Question]:
             ),
             Question(
                 id="opening",
+                accepts_scene=True,
                 prompt="How did the opening feel?",
                 options=FEELINGS,
                 multiple=True,
@@ -57,11 +64,46 @@ def questions(status: Status) -> list[Question]:
             ),
         ]
     )
+    result.extend(
+        [
+            Question(
+                id="admiration",
+                prompt="How much did you admire the filmmaking?",
+                options=("a_lot", "somewhat", "not_much", "unsure"),
+            ),
+            Question(
+                id="viewing_context",
+                prompt="Did anything outside the film affect this viewing?",
+                options=("tired", "distracted", "with_others", "wrong_mood", "none", "skip"),
+                multiple=True,
+            ),
+            Question(
+                id="moment",
+                prompt="How did a moment you choose feel?",
+                options=FEELINGS,
+                multiple=True,
+                ask_impact=True,
+                accepts_scene=True,
+            ),
+        ]
+    )
     if status == "finished":
+        for segment in ("first_half", "turning_point", "climax"):
+            result.append(
+                Question(
+                    id=segment,
+                    prompt=f"How did the {segment.replace('_', ' ')} feel?",
+                    options=FEELINGS,
+                    multiple=True,
+                    ask_impact=True,
+                    accepts_scene=True,
+                )
+            )
         result.extend(
             [
                 Question(
                     id="midpoint",
+                    accepts_scene=True,
                     prompt="How did you feel halfway through?",
                     options=FEELINGS,
                     multiple=True,
@@ -69,6 +111,7 @@ def questions(status: Status) -> list[Question]:
                 ),
                 Question(
                     id="ending",
+                    accepts_scene=True,
                     prompt="How did the ending feel?",
                     options=(
                         "satisfying",
@@ -137,5 +180,9 @@ def validate_answer(status: Status, question_id: str, answer: AnswerInput) -> An
         raise InvalidAnswer("Choose a single option")
     if answer.impact is not None and not question.ask_impact:
         raise InvalidAnswer("Impact is only available for a specific point in the film")
+    if (answer.minute is not None or answer.scene_cue is not None) and not question.accepts_scene:
+        raise InvalidAnswer("A scene cue or minute requires a moment or interruption")
+    if choices & {"nothing", "none", "skip"} and len(choices) > 1:
+        raise InvalidAnswer("Choose this option on its own")
     # Selection order has no meaning. Reordered retries should not create a revision.
-    return AnswerInput(choices=[v for v in question.options if v in choices], impact=answer.impact)
+    return answer.model_copy(update={"choices": [v for v in question.options if v in choices]})

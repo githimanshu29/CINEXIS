@@ -72,12 +72,18 @@ class TmdbClient:
             raise CatalogueError(502, "Invalid TMDB response")
         return payload
 
-    def image_config(self) -> dict:
+    @property
+    def needs_image_config(self) -> bool:
+        return monotonic() >= self._refresh_at
+
+    def image_config(self, *, before_call=None) -> dict:
         """Cache only CDN settings. An artwork outage must not block film identification."""
         with self._lock:
             if monotonic() >= self._refresh_at:
+                if before_call:
+                    before_call()
                 try:
-                    images = self.get("configuration").get("images")
+                    images = self.get("configuration", retry=before_call is None).get("images")
                 except CatalogueError:
                     images = None
                 if isinstance(images, dict):

@@ -26,6 +26,7 @@ ENDPOINTS = {
     Provider.DEEPSEEK: "https://api.deepseek.com/chat/completions",
 }
 MAX_TOKENS = 512
+Allowed = Recommendation | tuple[Recommendation, ...]
 
 
 @dataclass(frozen=True)
@@ -64,14 +65,14 @@ def _unique(pairs):
     return result
 
 
-def _validate(content: str, usage: Usage, allowed: Recommendation) -> Reply:
+def _validate(content: str, usage: Usage, allowed: Allowed) -> Reply:
     if not isinstance(content, str) or len(content) > 1024:
         return Reply("invalid_response", usage)
     try:
         parsed = Recommendation.model_validate(json.loads(content, object_pairs_hook=_unique))
     except (ValueError, RecursionError):
         return Reply("invalid_response", usage)
-    if parsed != allowed:
+    if parsed not in (allowed if isinstance(allowed, tuple) else (allowed,)):
         return Reply("invalid_response", usage)
     return Reply("success", usage, parsed)
 
@@ -162,7 +163,7 @@ async def invoke(
     provider: Provider,
     key: SecretStr,
     prompt: str,
-    allowed: Recommendation,
+    allowed: Allowed,
     *,
     transport: httpx.MockTransport | None = None,
 ) -> Reply:

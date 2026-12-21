@@ -48,6 +48,21 @@ The rows below distinguish observed tests, supported subsets and outstanding wor
 | T29 | Partial. [Local preview](tests/test_missions.py) and [check-ins](tests/test_check_in.py) need no model. Broken image rendering awaits the UI. |
 | T30 | Open for exports. There is no saved evaluation export or fitted model cache. [Saved replay](tests/test_predictions_postgres.py) preserves historical aggregates. Current answer deletions affect rebuilt memory. |
 
+## Follow-up at API 0.11.0
+
+One opt-in Gemini 3.1 Flash-Lite request selected Sci-Fi with speculation for the fictional signal_mystery brief. The default was investigation. The graph ran the selected specialist over five simulated catalogue records, retained three supported matches and ranked them locally. The real model call took 4,525 ms and reported 85 input and 22 output tokens. The movie catalogue was intercepted and the database disposable. No real-world ranking or personal accuracy claim follows from this check.
+
+The [routing tests](tests/test_mission_routing_postgres.py) exercise the SDK with mocked responses. Manual and scheduled briefs can share the same model budget. The original retrieval measurements remain historical. The new optional route requires separate evaluation.
+
+## Backend verification at API 0.12.0
+
+The local PostgreSQL suite passed 292 tests including [the pre-UI journey](tests/test_backend_journey.py). The migration check covered revision 0003 through 0009 with an existing synthetic rating and pacing answer. Both survived. An empty 0009 returned to 0008 and upgraded again. Reversal refused to drop new scene feedback. The fresh schema matched the ORM.
+
+- Live TMDB title search returned four candidates. The selected details matched the ID and included runtime, five cast names and a backdrop.
+- A timed local one-shot process executed at a real UTC schedule boundary with an isolated database. Its India origin and runtime filters returned three supported cards with three posters in eleven catalogue calls. The manual and automatic run counts were one each with zero reported displays. No recurring OS job or cloud trigger was installed. Laptop-off operation remains unverified.
+- Initially a live three-specialist manual run exhausted twelve calls before loading image configuration. The revised cold-cache path leaves room for configuration. A live recheck encountered a retryable 502. A fresh run then returned five cards with five posters, both feeds available and all three specialist traces within twelve calls. These checks used no LLM.
+- T02, T03 and T05 now have structured moment cues, admiration and interruption minutes. T15 and T29 cover safe poster URLs and a local fallback in the API. The browser experience remains untested. The backend does not parse arbitrary similarity or safety requests, infer unknown movie attributes or produce evaluation exports. The earlier retrieval benchmark was not rerun.
+
 ## Remaining work
 
-Demonstrate an opt-in model-backed workflow with constrained tools and a deterministic fallback. Verify real catalogue and scheduler operation separately. Build the display and feedback UI, including actual display receipts, accessible missing-poster handling and recovery from stale edits. Collect prospective observations before making personal quality claims.
+Agree on the UI before building it. Validate keyboard access, client-side image failures, actual impression reporting and recovery from stale edits. Keep this single-owner API private. Collect prospective observations before making personal quality claims.

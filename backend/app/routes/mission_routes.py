@@ -3,6 +3,10 @@ from fastapi import APIRouter
 from app.controllers import mission_controller as controller
 
 router = APIRouter(prefix="/missions", tags=["Manual discovery"])
+router.get("/briefs")(controller.briefs)
+router.get("/saved")(controller.saved)
+router.get("")(controller.history)
+router.post("/{mission_id}/replacement")(controller.replacement)
 router.post("/preview")(controller.preview)
 router.post("")(controller.create)
 router.get("/{mission_id}")(controller.get)

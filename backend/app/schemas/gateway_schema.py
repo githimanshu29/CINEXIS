@@ -40,12 +40,32 @@ class Recommendation(Input):
     evidence: Literal["investigation", "speculation", "low_awareness"]
 
 
+class Brief(StrEnum):
+    SIGNAL = "signal_mystery"
+    ARCHIVE = "forgotten_case"
+    ORBIT = "lost_transmission"
+
+
+class BriefRequest(Input):
+    brief: Brief
+    use_model: bool = Field(default=False, strict=True)
+    provider: Provider | None = None
+
+
+class BriefOption(BaseModel):
+    brief: Brief
+    description: str
+    default: Recommendation
+    alternative: Recommendation
+
+
 class Usage(BaseModel):
     input_tokens: int | None = Field(default=None, strict=True, ge=0)
     output_tokens: int | None = Field(default=None, strict=True, ge=0)
 
 
 PROMPT_VERSION = "route-1"
+DISCOVERY_PROMPT = "discovery-1"
 SCHEMA_VERSION = "choice-1"
 
 

@@ -37,10 +37,15 @@ def blocked(film: Film, spec: Criteria) -> str | None:
         return "runtime"
     if spec.original_language and film.language != spec.original_language:
         return "language"
+    if spec.origin_country and spec.origin_country not in film.countries:
+        return "country"
     return None
 
 
 def build(spec: Criteria, catalogue, before_call, saver, *, pause: bool = False):
+    if spec.routing:
+        raise ValueError("Resolve the discovery brief before building the graph")
+
     def trace(state, name, action, start, key=None):
         item = Step(
             node=name, action=action, tmdb_id=key, elapsed_ms=int((monotonic() - start) * 1000)
@@ -92,7 +97,8 @@ def build(spec: Criteria, catalogue, before_call, saver, *, pause: bool = False)
         ids = [*tips, *ids]
         unique = dict.fromkeys(i for i in ids if valid_id(i))
         rejected = {str(i): "excluded" for i in unique if i in spec.exclude}
-        pending = [i for i in unique if i not in spec.exclude][:MAX_DETAILS]
+        limit = min(MAX_DETAILS, getattr(catalogue, "detail_limit", MAX_DETAILS))
+        pending = [i for i in unique if i not in spec.exclude][:limit]
         return {
             "pending": pending,
             "signals": signals,

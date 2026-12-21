@@ -104,6 +104,7 @@ class Contribution(BaseModel):
 
 
 class ScoredMovie(BaseModel):
+    rank_before_diversity: int | None = None
     tmdb_id: int
     fit: float | None
     coverage: float

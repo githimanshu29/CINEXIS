@@ -8,12 +8,13 @@ from app.repositories import diary_repository, movie_repository, profile_reposit
 from app.repositories import viewing_repository as repository
 from app.schemas.viewing_schema import (
     AnswerInput,
+    LearningSignal,
     ViewingCreate,
     ViewingEdit,
     ViewingResponse,
     ViewingSummary,
 )
-from app.services import movie_service
+from app.services import movie_service, profile_service
 from app.services.check_in import InvalidAnswer, questions, suggest_question, validate_answer
 from app.services.tmdb import TmdbClient
 
@@ -34,10 +35,30 @@ def _load(session: Session, viewing_id: UUID, *, lock: bool = False) -> Viewing:
 
 
 def _response(session: Session, viewing: Viewing) -> ViewingResponse:
+    state = profile_repository.state(session, write=False)
     answers = repository.answers(session, viewing.id)
     answered = {answer.question_id: answer.choices for answer in answers}
+    learning = []
+    if answers:
+        profile = profile_service.snapshot(session, state)
+        for dimension, preference in profile.preferences.items():
+            for evidence in preference.evidence:
+                if evidence.viewing_id == viewing.id:
+                    learning.append(
+                        LearningSignal(
+                            question_id=evidence.question_id,
+                            dimension=dimension.value,
+                            direction=evidence.direction,
+                            reason=evidence.reason,
+                            current_preference=preference.preferred,
+                            status=preference.status,
+                            has_contradiction=preference.has_contradiction,
+                        )
+                    )
     return ViewingResponse(
         **ViewingSummary.model_validate(viewing).model_dump(),
+        profile_version=state.version,
+        learning=learning,
         answers=answers,
         suggested_question_id=None
         if viewing.check_in_dismissed
@@ -100,7 +121,7 @@ def edit(session: Session, viewing_id: UUID, data: ViewingEdit) -> ViewingRespon
         if "status" in changed:
             invalid = []
             for existing in repository.answers(session, viewing_id):
-                answer = AnswerInput(choices=existing.choices, impact=existing.impact)
+                answer = AnswerInput.model_validate(existing, from_attributes=True)
                 try:
                     validate_answer(changed["status"], existing.question_id, answer)
                 except InvalidAnswer:
@@ -154,10 +175,12 @@ def save_answer(
                     **answer.model_dump(),
                 )
             )
-        elif existing.choices != answer.choices or existing.impact != answer.impact:
+        elif AnswerInput.model_validate(existing, from_attributes=True) != answer:
             state.version += 1
             existing.choices = answer.choices
             existing.impact = answer.impact
+            existing.minute = answer.minute
+            existing.scene_cue = answer.scene_cue
             existing.revision += 1
         session.flush()
         return _response(session, viewing)

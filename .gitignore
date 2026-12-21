@@ -15,3 +15,11 @@ htmlcov/
 /backend/.local/
 /backend/private/
 /backend/exports/
+/.agents/skills/*
+!/.agents/skills/cinexis-design/
+/frontend/node_modules/
+/frontend/.next/
+/frontend/*.tsbuildinfo
+/frontend/next-env.d.ts
+/frontend/playwright-report/
+/frontend/test-results/

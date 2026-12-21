@@ -43,12 +43,12 @@ def record(session: Session, key: UUID, event: Event) -> RecommendationEvent:
 
 
 def suppressed(session: Session, ids: set[int], scheduled: bool) -> dict[int, str]:
-    query = select(RecommendationEvent.tmdb_id, RecommendationEvent.kind).where(
-        RecommendationEvent.tmdb_id.in_(ids)
-    )
+    query = select(
+        RecommendationEvent.tmdb_id, RecommendationEvent.kind, RecommendationEvent.reason
+    ).where(RecommendationEvent.tmdb_id.in_(ids))
     reasons = {}
-    for key, kind in session.execute(query):
-        if kind == "dismissed":
+    for key, kind, reason in session.execute(query):
+        if kind == "dismissed" and reason not in ("wrong_mood", "unavailable"):
             reasons[key] = "dismissed"
         elif scheduled and kind == "shown":
             reasons.setdefault(key, "already_shown")

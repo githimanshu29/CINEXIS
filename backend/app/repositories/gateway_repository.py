@@ -8,7 +8,13 @@ from app.models.gateway_model import Attempt
 from app.schemas.gateway_schema import PROMPT_VERSION, SCHEMA_VERSION, AttemptTrace, ProviderStatus
 
 
-def reserve(engine: Engine, route: ProviderStatus, attempt_id: UUID, reason: str) -> str | None:
+def reserve(
+    engine: Engine,
+    route: ProviderStatus,
+    attempt_id: UUID,
+    reason: str,
+    prompt_version: str = PROMPT_VERSION,
+) -> str | None:
     """Keep the counter check and insert atomic across local processes."""
     with Session(engine) as session, session.begin():
         # Fixed application namespace, then one transaction-scoped lock per provider.
@@ -32,7 +38,7 @@ def reserve(engine: Engine, route: ProviderStatus, attempt_id: UUID, reason: str
                 provider=route.provider,
                 model=route.model,
                 reason=reason,
-                prompt_version=PROMPT_VERSION,
+                prompt_version=prompt_version,
                 schema_version=SCHEMA_VERSION,
             )
         )
