@@ -12,12 +12,14 @@ from app.agents import registry, sci_fi, thriller
 from app.config.database import Settings
 from app.intelligence.scoring import rank
 from app.memory.dimensions import DIMENSIONS
+from app.models.mission_model import Mission
 from app.orchestration import mission_graph as graph
 from app.repositories import mission_repository as repo
 from app.repositories import prediction_repository, profile_repository, schedule_repository
 from app.schemas.mission_schema import (
     Card,
     Criteria,
+    Discovery,
     Failure,
     Film,
     Match,
@@ -27,6 +29,8 @@ from app.schemas.mission_schema import (
     Nomination,
     RunSummary,
     SavedCard,
+    Shelf,
+    ShelfCard,
     Step,
 )
 from app.schemas.profile_schema import TasteProfile
@@ -291,9 +295,71 @@ def saved(session: Session, limit: int, offset: int) -> list[SavedCard]:
     ]
 
 
-def replacement(session: Session, source: UUID, key: UUID, client: TmdbClient) -> MissionView:
+def _slots(root: Mission, swaps: list[Mission]):
+    # Replay only successful swaps. A stale or empty child cannot erase another pick.
+    slots = [(root, c) for c in root.report["results"]]
+    for child in swaps:
+        if child.status != "completed" or not child.report["results"]:
+            continue
+        new = child.report["results"][0]
+        if any(card["tmdb_id"] == new["tmdb_id"] for _, card in slots):
+            continue
+        for i, (_, card) in enumerate(slots):
+            if card["tmdb_id"] == child.report["swap"]["target"]:
+                slots[i] = (child, new)
+                break
+    return slots
+
+
+def _shelf(session: Session, root: Mission | None) -> Shelf | None:
+    if root is None:
+        return None
+    slots = _slots(root, repo.swaps(session, root.id))
+    ids = {c["tmdb_id"] for _, c in slots}
+    hidden = prediction_repository.logged_ids(session, ids)
+    hidden.update(schedule_repository.suppressed(session, ids, scheduled=False))
+    receipts = repo.receipts(session, {row.id for row, _ in slots})
+    original = view(root)
+    results = []
+    for position, (row, card) in enumerate(slots, 1):
+        key = card["tmdb_id"]
+        if key in hidden or (row.id, key, "dismissed") in receipts:
+            continue
+        signals = original.signals if row is root else view(row).signals
+        results.append(
+            ShelfCard(
+                **card,
+                mission_id=row.id,
+                position=position,
+                shown=(row.id, key, "shown") in receipts,
+                signals=[s for s in signals if key in s.matches],
+            )
+        )
+    return Shelf(
+        id=root.id,
+        completed_at=root.completed_at,
+        limit=root.spec["limit"],
+        selected_agents=original.selected_agents,
+        context_status=original.context_status,
+        signals=original.signals,
+        rejected=original.rejected,
+        hidden_count=len(slots) - len(results),
+        results=results,
+    )
+
+
+def discover(session: Session) -> Discovery:
+    return Discovery(
+        manual=_shelf(session, repo.latest_manual(session)),
+        scheduled=_shelf(session, schedule_repository.latest(session, published=True)),
+    )
+
+
+def replacement(
+    session: Session, source: UUID, key: UUID, client: TmdbClient, target: int | None = None
+) -> MissionView:
     with session.begin():
-        row = repo.get(session, source)
+        row = repo.get(session, source, lock=True)
         if row.status != "completed" or not row.report["results"]:
             raise repo.MissionConflict("A replacement requires a published shortlist")
         spec = MissionCreate(id=source, **row.spec)
@@ -306,14 +372,36 @@ def replacement(session: Session, source: UUID, key: UUID, client: TmdbClient) -
                 )
             except (ValueError, repo.Stopped) as exc:
                 raise repo.MissionConflict("Original strategy unavailable") from exc
-        excluded = sorted(set(spec.exclude) | {card["tmdb_id"] for card in row.report["results"]})
+        excluded = set(spec.exclude) | {card["tmdb_id"] for card in row.report["results"]}
+        swap = None
+        if target is not None:
+            swap = {"source": str(source), "target": target}
+            previous = session.get(Mission, key)
+            if previous is not None:
+                if previous.report.get("swap") != swap:
+                    raise repo.MissionConflict("Replacement ID already used")
+                return view(previous)
+            if "swap" in row.report:
+                raise repo.MissionConflict("Use the original shortlist")
+            children = repo.swaps(session, source)
+            now = _publication_time(session)
+            if any(c.status == "running" and c.deadline >= now for c in children):
+                raise repo.MissionConflict("Another swap is in progress")
+            if target not in {c["tmdb_id"] for _, c in _slots(row, children)}:
+                raise repo.MissionConflict("That film is no longer on the shortlist")
+            excluded.update(
+                c["tmdb_id"] for child in children for c in child.report.get("results", [])
+            )
         if len(excluded) > 500:
             raise repo.MissionConflict("Replacement exceeds the exclusion limit")
         fresh = MissionCreate.model_validate(
             spec.model_dump()
-            | {"id": key, "limit": 1, "pause_after_search": False, "exclude": excluded}
+            | {"id": key, "limit": 1, "pause_after_search": False, "exclude": sorted(excluded)}
         )
-    return start(session, fresh, client)
+        child, created = repo.create(session, fresh, graph.VERSION, swap=swap)
+        if not created:
+            return view(child)
+    return execute_claim(session, fresh, client, 1)
 
 
 def start(

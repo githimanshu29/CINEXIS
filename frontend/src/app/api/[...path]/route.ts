@@ -1,16 +1,6 @@
 import { z } from "zod";
+import { filters, replacement, eventSchema } from "../../../lib/discovery";
 const id = z.string().uuid();
-const filters = z
-  .object({
-    id,
-    agents: z
-      .array(z.enum(["thriller", "sci_fi", "hidden_gems"]))
-      .min(1)
-      .max(3),
-    max_runtime: z.number().int().positive().max(1000).optional(),
-    diversify_languages: z.boolean(),
-  })
-  .strict();
 const log = z
   .object({
     id,
@@ -60,7 +50,8 @@ async function handle(
       (path.length === 1 &&
         ["profile", "missions", "viewings"].includes(group)) ||
       (path.length === 2 &&
-        ((group === "movies" && /^\d+$/.test(key)) ||
+        ((group === "missions" && key === "discover") ||
+          (group === "movies" && /^\d+$/.test(key)) ||
           (uuid && ["missions", "viewings"].includes(group))))
     ))
       return fail(404);
@@ -75,15 +66,26 @@ async function handle(
       /^[a-z_]+$/.test(name) &&
       version &&
       /^\d+$/.test(version);
-    const schema = saving
-      ? answer
-      : request.method === "POST" && path.length === 1
-        ? group === "missions"
-          ? filters
-          : group === "viewings"
-            ? log
-            : null
-        : null;
+    const action =
+      request.method === "POST" &&
+      path.length === 3 &&
+      group === "missions" &&
+      uuid;
+    const schema = action
+      ? kind === "events"
+        ? eventSchema
+        : kind === "replacement"
+          ? replacement
+          : null
+      : saving
+        ? answer
+        : request.method === "POST" && path.length === 1
+          ? group === "missions"
+            ? filters
+            : group === "viewings"
+              ? log
+              : null
+          : null;
     if (!schema) return fail(404);
     if (saving) target.searchParams.set("expected_version", version);
     const data = schema.safeParse(await request.json().catch(() => null));
@@ -98,7 +100,7 @@ async function handle(
       body,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(95000),
     });
     if (!res.ok) return fail(res.status);
     return Response.json(await res.json(), {

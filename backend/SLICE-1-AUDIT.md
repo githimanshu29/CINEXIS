@@ -61,8 +61,10 @@ The local PostgreSQL suite passed 292 tests including [the pre-UI journey](tests
 - Live TMDB title search returned four candidates. The selected details matched the ID and included runtime, five cast names and a backdrop.
 - A timed local one-shot process executed at a real UTC schedule boundary with an isolated database. Its India origin and runtime filters returned three supported cards with three posters in eleven catalogue calls. The manual and automatic run counts were one each with zero reported displays. No recurring OS job or cloud trigger was installed. Laptop-off operation remains unverified.
 - Initially a live three-specialist manual run exhausted twelve calls before loading image configuration. The revised cold-cache path leaves room for configuration. A live recheck encountered a retryable 502. A fresh run then returned five cards with five posters, both feeds available and all three specialist traces within twelve calls. These checks used no LLM.
-- T02, T03 and T05 now have structured moment cues, admiration and interruption minutes. T15 and T29 cover safe poster URLs and a local fallback in the API. The browser experience remains untested. The backend does not parse arbitrary similarity or safety requests, infer unknown movie attributes or produce evaluation exports. The earlier retrieval benchmark was not rerun.
+- T02, T03 and T05 now have structured moment cues, admiration and interruption minutes. T15 and T29 cover safe poster URLs and a local fallback in the API. At 0.12.0 the browser experience was still untested. The backend does not parse arbitrary similarity or safety requests, infer unknown movie attributes or produce evaluation exports. The earlier retrieval benchmark was not rerun.
 
-## Remaining work
+## Discovery verification and remaining work
 
-Agree on the UI before building it. Validate keyboard access, client-side image failures, actual impression reporting and recovery from stale edits. Keep this single-owner API private. Collect prospective observations before making personal quality claims.
+API 0.13.0 and the local discovery client passed 296 backend tests, nine frontend unit cases and eight Chromium journeys. The browser suite uses intercepted API responses. A separate local HTTP check connected the production Next.js server to FastAPI, LangGraph and disposable PostgreSQL with a simulated catalogue. It verified temporary context, both signal feeds, a targeted swap, display ownership and a local dismissal. Migration 0009 remains current.
+
+Keep this single-owner API private. Live recommendation quality, sustained background operation and broader accessibility testing remain open. Collect prospective observations before making personal quality claims.

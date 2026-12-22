@@ -1,12 +1,11 @@
 "use client";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, mission, viewing, type Mission, type Viewing } from "@/lib/api";
+import { api, viewing, type Viewing } from "@/lib/api";
 import { human, toggle, type Film } from "@/lib/films";
-import { Sparkles } from "lucide-react";
 
 // A retry of the same submission keeps its UUID even when the response was lost.
-function useSubmission() {
+export function useSubmission() {
   const ref = useRef({ key: "", id: "" });
   return (input: object) => {
     const key = JSON.stringify(input);
@@ -14,99 +13,6 @@ function useSubmission() {
     return { ...input, id: ref.current.id };
   };
 }
-export function RunDiscovery({ done }: { done: (run: Mission) => void }) {
-  const [agents, select] = useState(["thriller", "sci_fi", "hidden_gems"]);
-  const [limit, change] = useState("");
-  const [diverse, set] = useState(false);
-  const client = useQueryClient();
-  const submission = useSubmission();
-  const run = useMutation({
-    mutationFn: () =>
-      api(
-        "missions",
-        mission,
-        "POST",
-        submission({
-          agents,
-          max_runtime: limit ? Number(limit) : undefined,
-          diversify_languages: diverse,
-        }),
-      ),
-    onSuccess: (r) => {
-      client.invalidateQueries({ queryKey: ["runs"] });
-      if (r.results.length) done(r);
-    },
-  });
-  return (
-    <>
-      <h2>Tune picks</h2>
-      <p>
-        Run a discovery mission with your taste profile and TMDB. Find up to
-        five films you haven’t logged.
-      </p>
-      <fieldset disabled={run.isPending}>
-        <legend>Specialists</legend>
-        <div className="options">
-          {Object.entries({
-            thriller: "Thriller",
-            sci_fi: "Sci-Fi",
-            hidden_gems: "Hidden gems",
-          }).map(([key, label]) => (
-            <button
-              key={key}
-              aria-pressed={agents.includes(key)}
-              onClick={() => select(toggle(agents, key))}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <label>
-          Maximum runtime
-          <select value={limit} onChange={(e) => change(e.target.value)}>
-            <option value="">Any length</option>
-            {[90, 120, 150, 180].map((t) => (
-              <option value={t} key={t}>
-                {t} minutes
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="row">
-          <input
-            type="checkbox"
-            checked={diverse}
-            onChange={(e) => set(e.target.checked)}
-          />
-          Prefer different languages in ties
-        </label>
-      </fieldset>
-      {run.error && <p role="alert">{run.error.message}</p>}
-      {run.data && !run.data.results.length && (
-        <p role="status">
-          {run.data.status === "completed"
-            ? "No matches. Try a longer runtime."
-            : "Mission " +
-              human(run.data.status) +
-              ". See Activity for details."}
-        </p>
-      )}
-      <button
-        className="primary mt-6"
-        disabled={run.isPending || !agents.length}
-        onClick={() => run.mutate()}
-      >
-        <Sparkles />
-        {run.isPending
-          ? "Finding films…"
-          : run.error
-            ? "Retry mission"
-            : "Find films"}
-      </button>
-    </>
-  );
-}
-
 export function CheckIn({
   film,
   id,
@@ -168,7 +74,7 @@ export function CheckIn({
       update(v);
       reset();
       client.setQueryData(["view", v.id], v);
-      for (const key of ["profile", "history"])
+      for (const key of ["profile", "history", "discover"])
         client.invalidateQueries({ queryKey: [key] });
     },
   });

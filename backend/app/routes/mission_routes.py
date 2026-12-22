@@ -4,6 +4,7 @@ from app.controllers import mission_controller as controller
 
 router = APIRouter(prefix="/missions", tags=["Manual discovery"])
 router.get("/briefs")(controller.briefs)
+router.get("/discover")(controller.discover)
 router.get("/saved")(controller.saved)
 router.get("")(controller.history)
 router.post("/{mission_id}/replacement")(controller.replacement)

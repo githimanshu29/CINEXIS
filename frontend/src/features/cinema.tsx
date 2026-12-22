@@ -27,18 +27,20 @@ import {
   imageUrl,
   human,
   localSearch,
+  duration,
 } from "@/lib/films";
-import {
-  type Mission,
-  api,
-  search,
-  profile,
-  runs,
-  historySchema,
-  mission,
-} from "@/lib/api";
+import { api, search, profile, runs, historySchema, mission } from "@/lib/api";
 import { Meta, Spotlight } from "./spotlight";
-import { CheckIn, RunDiscovery } from "./forms";
+import { CheckIn } from "./forms";
+import { RunDiscovery } from "./tune";
+import {
+  useDiscovery,
+  ShelfPicker,
+  Summary,
+  Recommendation,
+  Evidence,
+} from "./discovery";
+import type { Card } from "@/lib/discovery";
 import Image from "next/image";
 
 const sections = [
@@ -90,7 +92,8 @@ function App() {
   const panel = stack.at(-1);
   const [saved, update] = useState<Film[]>([]);
   const [notice, warn] = useState("");
-  const [result, setResult] = useState<Mission>();
+  const home = useDiscovery(section === "Discover");
+  const { result } = home;
   const rail = useRef<HTMLDivElement>(null);
   function show(p: Panel) {
     panels((s) => [...s, p]);
@@ -245,30 +248,37 @@ function App() {
                   </>
                 )}
               </div>
-              {result && (
-                <div className="row mb-4">
-                  <p>
-                    {result.results.length} of 5 films ·{" "}
-                    {result.selected_agents.map(human).join(", ")}
-                  </p>
-                  <button className="link" onClick={() => setResult(undefined)}>
-                    Back to curated picks
-                  </button>
-                </div>
-              )}
+              <ShelfPicker state={home} />
+              {result && <Summary s={result} />}
               <div
-                className={result ? "posters grid-list" : "posters rail"}
+                className={result ? "posters mission-list" : "posters rail"}
                 ref={rail}
               >
-                {(result?.results ?? shelf).map((f) => (
-                  <Poster
-                    key={f.tmdb_id}
-                    film={f}
-                    open={open}
-                    save={save}
-                    saved={saved.some((x) => x.tmdb_id === f.tmdb_id)}
-                  />
-                ))}
+                {result
+                  ? result.results.map((f) => (
+                      <Recommendation
+                        key={f.mission_id + ":" + f.tmdb_id}
+                        root={result.id}
+                        card={f}
+                        covered={!!panel}
+                      >
+                        <Poster
+                          film={f}
+                          open={open}
+                          save={save}
+                          saved={saved.some((x) => x.tmdb_id === f.tmdb_id)}
+                        />
+                      </Recommendation>
+                    ))
+                  : shelf.map((f) => (
+                      <Poster
+                        key={f.tmdb_id}
+                        film={f}
+                        open={open}
+                        save={save}
+                        saved={saved.some((x) => x.tmdb_id === f.tmdb_id)}
+                      />
+                    ))}
               </div>
             </section>
           </>
@@ -331,8 +341,9 @@ function App() {
           )}
           {panel.type === "tune" && (
             <RunDiscovery
+              current={result?.results.map((f) => f.tmdb_id) ?? []}
               done={(run) => {
-                setResult(run);
+                home.publish(run);
                 close();
                 requestAnimationFrame(() => {
                   if (rail.current) rail.current.scrollLeft = 0;
@@ -389,12 +400,19 @@ function Poster({
 }) {
   return (
     <article>
-      <button className="poster" onClick={() => open(film)}>
+      <button
+        className="poster"
+        aria-label={film.title}
+        onClick={() => open(film)}
+      >
         <Art film={film} />
         <strong>{film.title}</strong>
         <small>
           {[
             film.release_year,
+            "contributions" in film && film.runtime_minutes
+              ? duration(film.runtime_minutes)
+              : null,
             film.genres?.[0] ?? film.original_language?.toUpperCase(),
           ]
             .filter(Boolean)
@@ -555,6 +573,7 @@ function Details({
         <div>
           <h2>{f.title}</h2>
           <Meta film={f} />
+          <small>TMDB #{f.tmdb_id}</small>
           <p>
             {f.overview ??
               (info.isFetching ? "Loading details…" : "Synopsis unavailable.")}
@@ -567,17 +586,7 @@ function Details({
           ) : null}
         </div>
       </div>
-      {film.explanation && (
-        <div className="evidence">
-          <h3>Why this film</h3>
-          <p>{film.explanation}</p>
-          <small>
-            Fit · {human(film.fit_label ?? "unknown")} · Evidence coverage{" "}
-            {Math.round((film.coverage ?? 0) * 100)}%
-          </small>
-          <p>{film.caution}</p>
-        </div>
-      )}
+      {"contributions" in film && <Evidence card={film as Card} />}
       <div className="actions">
         <button className="primary" onClick={check}>
           Log viewing

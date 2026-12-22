@@ -289,3 +289,28 @@ class SavedCard(BaseModel):
 
 class Replacement(Input):
     id: UUID = Field(description="New UUID for the replacement. Reuse it for retries.")
+    replace_tmdb_id: FilmId | None = None
+
+
+class ShelfCard(Card):
+    mission_id: UUID
+    position: int
+    shown: bool
+    signals: list[Signal]
+
+
+class Shelf(BaseModel):
+    id: UUID
+    completed_at: datetime
+    selected_agents: list[Agent]
+    context_status: str | None
+    limit: int
+    hidden_count: int
+    rejected: dict[int, str]
+    signals: list[Signal]
+    results: list[ShelfCard]
+
+
+class Discovery(BaseModel):
+    manual: Shelf | None
+    scheduled: Shelf | None

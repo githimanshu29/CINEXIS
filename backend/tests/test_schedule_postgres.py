@@ -263,3 +263,26 @@ def test_feed_failure_and_stale_claims_do_not_block_catalogue(api, monkeypatch, 
         assert archived["signals"][1]["status"] == "stale"
         assert archived["signals"][1]["matches"] == []
         assert len(archived["results"]) == 3
+
+
+def test_discovery_home_keeps_automatic_and_manual_separate(api):
+    provider = wire(api, catalog)
+    try:
+        configure(api, enabled=True)
+        due(api)
+        auto = tick(api, provider)
+        manual = (
+            api.post("/missions", json={"intent": "filters", "limit": 1}).raise_for_status().json()
+        )
+        home = api.get("/missions/discover").raise_for_status().json()
+        assert home["manual"]["id"] == manual["id"]
+        assert home["scheduled"]["id"] == str(auto.id)
+        api.post(
+            "/missions/" + manual["id"] + "/events",
+            json={"kind": "dismissed", "reason": "never_show_again", "tmdb_id": 301},
+        ).raise_for_status()
+        after = api.get("/missions/discover").raise_for_status().json()
+        assert after["manual"]["results"] == []
+        assert [c["tmdb_id"] for c in after["scheduled"]["results"]] == [302]
+    finally:
+        provider.close()

@@ -5,6 +5,7 @@ from fastapi import HTTPException, Query, Request
 from app.config.database import DatabaseSession
 from app.schemas.gateway_schema import BriefOption
 from app.schemas.mission_schema import (
+    Discovery,
     MissionCreate,
     MissionPreview,
     MissionView,
@@ -42,6 +43,11 @@ def get(mission_id: UUID, session: DatabaseSession) -> MissionView:
     return mission_service.read(session, mission_id)
 
 
+def discover(session: DatabaseSession) -> Discovery:
+    """Latest published shortlists, with swaps and current visibility applied."""
+    return mission_service.discover(session)
+
+
 def history(
     session: DatabaseSession,
     limit: int = Query(20, ge=1, le=100),
@@ -66,7 +72,9 @@ def replacement(
     mission_id: UUID, data: Replacement, session: DatabaseSession, catalogue: Catalogue
 ) -> MissionView:
     """Find one alternative using the same strategy, excluding the source cards. No new inference."""
-    return mission_service.replacement(session, mission_id, data.id, catalogue)
+    return mission_service.replacement(
+        session, mission_id, data.id, catalogue, data.replace_tmdb_id
+    )
 
 
 def resume(

@@ -262,3 +262,80 @@ def test_saved_cards_and_dismissal_scope(catalogue):
         conn.execute(
             text("UPDATE recommendation_events SET reason='wrong_mood' WHERE kind='saved'")
         )
+
+
+@pytest.mark.postgres
+def test_discover_replays_swaps_and_keeps_impressions_on_their_own_mission(catalogue):
+    api, calls, _ = catalogue
+
+    def home():
+        return api.get("/missions/discover").raise_for_status().json()["manual"]
+
+    assert home() is None
+    run = discover(api, limit=3)
+    path = "/missions/" + run["id"]
+    assert [c["shown"] for c in home()["results"]] == [False] * 3
+    assert api.get("/activity/daily").json()["shown"] == 0
+    payload = {"id": str(uuid4()), "replace_tmdb_id": 302}
+    child = api.post(path + "/replacement", json=payload).raise_for_status().json()
+    n = len(calls)
+    assert api.post(path + "/replacement", json=payload).json() == child
+    assert len(calls) == n
+    assert (
+        api.post(path + "/replacement", json=payload | {"replace_tmdb_id": 301}).status_code == 409
+    )
+    assert api.post(path + "/replacement", json=payload | {"id": str(uuid4())}).status_code == 409
+    shelf = home()
+    assert shelf["id"] == run["id"] and shelf["limit"] == 3
+    assert [c["tmdb_id"] for c in shelf["results"]] == [301, 304, 303]
+    replacement = shelf["results"][1]
+    assert replacement["position"] == 2 and replacement["mission_id"] == child["id"]
+    event = {"kind": "shown", "tmdb_id": 304, "position": 2}
+    assert api.post(path + "/events", json=event).status_code == 409
+    for _ in range(2):
+        api.post("/missions/" + child["id"] + "/events", json=event).raise_for_status()
+    assert home()["results"][1]["shown"]
+    assert api.get("/activity/daily").json()["shown"] == 1
+    for target in [301, 304]:
+        api.post(
+            path + "/replacement", json={"id": str(uuid4()), "replace_tmdb_id": target}
+        ).raise_for_status()
+    assert [c["tmdb_id"] for c in home()["results"]] == [305, 306, 303]
+    assert api.get(path).json() == run
+
+
+@pytest.mark.postgres
+def test_discover_hides_dismissed_without_changing_historical_cards(catalogue):
+    api, _, _ = catalogue
+    root = discover(api, limit=2)
+    path = "/missions/" + root["id"]
+    for key, reason in [(301, "wrong_mood"), (302, "never_show_again")]:
+        api.post(
+            path + "/events", json={"tmdb_id": key, "kind": "dismissed", "reason": reason}
+        ).raise_for_status()
+    first = api.get("/missions/discover").raise_for_status().json()["manual"]
+    assert first["hidden_count"] == 2 and first["results"] == []
+    assert api.get(path).json() == root
+    second = discover(api, limit=2)
+    assert [c["tmdb_id"] for c in second["results"]] == [301, 303]
+    api.post("/viewings", json={"tmdb_id": 301, "status": "finished"}).raise_for_status()
+    shelf = api.get("/missions/discover").raise_for_status().json()["manual"]
+    assert [c["tmdb_id"] for c in shelf["results"]] == [303]
+    assert shelf["results"][0]["position"] == 2
+
+
+@pytest.mark.postgres
+def test_empty_swap_keeps_the_film(catalogue):
+    api, _, _ = catalogue
+    root = discover(api, origin_country="US")
+    result = (
+        api.post(
+            "/missions/" + root["id"] + "/replacement",
+            json={"id": str(uuid4()), "replace_tmdb_id": 304},
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert not result["results"]
+    shelf = api.get("/missions/discover").raise_for_status().json()["manual"]
+    assert shelf["results"][0]["tmdb_id"] == 304

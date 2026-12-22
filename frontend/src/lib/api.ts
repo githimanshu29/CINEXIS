@@ -1,28 +1,7 @@
 import { z } from "zod";
 import { filmSchema } from "./films";
 export const search = z.object({ results: z.array(filmSchema) });
-export const card = filmSchema
-  .extend({
-    year: z.number().nullable(),
-    runtime: z.number().nullable(),
-    language: z.string().nullable(),
-  })
-  .transform((c) => ({
-    ...c,
-    release_year: c.year,
-    runtime_minutes: c.runtime,
-    original_language: c.language,
-  }));
-export const mission = z.object({
-  id: z.string(),
-  status: z.string(),
-  reason: z.string().nullable(),
-  results: z.array(card),
-  selected_agents: z.array(z.string()),
-  trace: z.array(
-    z.object({ node: z.string(), action: z.string(), elapsed_ms: z.number() }),
-  ),
-});
+export { mission } from "./discovery";
 export const runs = z.array(
   z.object({
     id: z.string(),
@@ -69,7 +48,7 @@ export const viewing = entry.extend({
   learning: z.array(z.object({ dimension: z.string(), reason: z.string() })),
 });
 export type Viewing = z.infer<typeof viewing>;
-export type Mission = z.infer<typeof mission>;
+
 export async function api<T>(
   path: string,
   schema: z.ZodType<T>,
@@ -84,6 +63,8 @@ export async function api<T>(
   }).catch(() => {
     throw Error("Connection lost. Check your network and retry.");
   });
+  if (res.status === 409 && path.startsWith("missions/"))
+    throw Error("These picks changed. Refresh the shortlist and try again.");
   if (!res.ok)
     throw Error(
       (

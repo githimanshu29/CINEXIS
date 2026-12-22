@@ -69,6 +69,39 @@ def history(session: Session, limit: int, offset: int, status: str | None, sched
     )
 
 
+def latest_manual(session: Session) -> Mission | None:
+    return session.scalar(
+        select(Mission)
+        .where(
+            Mission.scheduled_for.is_(None),
+            Mission.status == "completed",
+            Mission.report["swap"].is_(None),
+        )
+        .order_by(Mission.completed_at.desc(), Mission.id.desc())
+        .limit(1)
+    )
+
+
+def swaps(session: Session, source: UUID) -> list[Mission]:
+    return list(
+        session.scalars(
+            select(Mission)
+            .where(Mission.report["swap"]["source"].astext == str(source))
+            .order_by(Mission.created_at, Mission.id)
+        )
+    )
+
+
+def receipts(session: Session, keys: set[UUID]) -> set[tuple[UUID, int, str]]:
+    e = RecommendationEvent
+    return {
+        tuple(row)
+        for row in session.execute(
+            select(e.mission_id, e.tmdb_id, e.kind).where(e.mission_id.in_(keys))
+        )
+    }
+
+
 def saved(session: Session, limit: int, offset: int):
     event = RecommendationEvent
     recent = (
@@ -97,7 +130,12 @@ def saved(session: Session, limit: int, offset: int):
 
 
 def create(
-    session: Session, spec: MissionCreate, version: str, *, scheduled_for: datetime | None = None
+    session: Session,
+    spec: MissionCreate,
+    version: str,
+    *,
+    scheduled_for: datetime | None = None,
+    swap: dict | None = None,
 ) -> tuple[Mission, bool]:
     body = spec.model_dump(mode="json", exclude={"id"})
     statement = (
@@ -106,6 +144,7 @@ def create(
             id=spec.id,
             scheduled_for=scheduled_for,
             spec=body,
+            report={"swap": swap} if swap else {},
             graph_version=version,
             status="running",
             attempts=1,
@@ -116,6 +155,8 @@ def create(
     )
     inserted = session.scalar(statement)
     row = get(session, spec.id)
+    if row.report.get("swap") != swap:
+        raise MissionConflict("Mission ID belongs to another replacement")
     if row.scheduled_for != scheduled_for:
         raise MissionConflict("Mission ID belongs to another trigger")
     # Older requests omitted the optional specialist and context fields.

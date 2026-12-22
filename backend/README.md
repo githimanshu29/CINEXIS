@@ -54,7 +54,7 @@ Invoke-RestMethod -Uri "$api/viewings/$($view.id)"
 | GET /viewings/{viewing_id} | Read saved answers and remaining questions. A null suggested_question_id ends the guided prompts. Every question is optional. |
 | PUT /viewings/{viewing_id}/answers/{question_id} | Submit or replace choices. Send impact only for a segment. Identical choices in a different order preserve the revision. A changed answer replaces the current value and increments the revision. |
 
-A different payload with the same viewing UUID returns 409. A rewatch gets a new UUID. Answers are current values with a revision counter. Migration 0002 leaves prior manual titles unlinked. Migration 0003 preserves existing answers and adds profile versioning. Historical answer snapshots, watch-status editing and scheduled discovery are still pending.
+A different payload with the same viewing UUID returns 409. A rewatch gets a new UUID. Answers are current values with a revision counter. Migration 0002 leaves prior manual titles unlinked. Migration 0003 preserves existing answers and adds profile versioning. Historical answer snapshots remain separate from the current answer state. See the viewing corrections and scheduled discovery sections below.
 
 ## Personal memory
 
@@ -132,7 +132,7 @@ The report skips missing outcomes and invalid chronology. Calibration fits a lin
 
 ### Evaluate personal rating estimates
 
-Run `uv sync --locked` in backend. API 0.9.0 adds a read-only scikit-learn experiment. Use migration 0009 with API 0.12.0.
+Run `uv sync --locked` in backend. API 0.9.0 adds a read-only scikit-learn experiment. Use migration 0009 with API 0.13.0.
 
 | Entry point | Data and behaviour |
 |---|---|
@@ -162,7 +162,7 @@ Daily and minute ceilings count reservations over rolling 24-hour and 60-second 
 
 ## Optional model routing for discovery
 
-API 0.12.0 keeps migration 0009 and the existing graph. GET /missions/briefs lists three fictional prompts, each with two strategies. Try `POST /missions/preview` with `{"routing":{"brief":"signal_mystery"}}`. The local default selects investigation and returns fixture IDs 301 and 302. Preview rejects live opt-in. No credentials are required.
+Optional model routing was introduced in API 0.12.0 and remains available in 0.13.0. GET /missions/briefs lists three fictional prompts, each with two strategies. Try `POST /missions/preview` with `{"routing":{"brief":"signal_mystery"}}`. The local default selects investigation and returns fixture IDs 301 and 302. Preview rejects live opt-in. No credentials are required.
 
 | Brief | Local default | Permitted alternative |
 |---|---|---|
@@ -205,7 +205,7 @@ To try recovery, generate an ID with `[guid]::NewGuid()` in PowerShell. Replace 
 
 **Intent** accepts filters, thriller, investigation, specialists or brief. Filters bypasses all policies. Thriller requires a verified Thriller genre. Investigation additionally requires a supported investigation keyword. Year bounds and maximum runtime are inclusive. Missing evidence for a requested constraint excludes the film. Send an exclude list of IDs or limit from 1 to 5. The optional observations array uses the existing shortlist candidate format. It can enrich verified matches with permitted self-authored features or audience ratings. It cannot nominate films.
 
-The workflow reads a single [TMDB Discover](https://developer.themoviedb.org/reference/discover-movie) page and inspects up to nine distinct non-excluded IDs. All calls including retries draw from a budget of 12 across three execution attempts. Each attempt has a 90-second deadline checked before calls and publication. TMDB errors can leave a retryable mission. Scheduled execution requires the separate local tick command. Inspect status and reason even on HTTP 200. Completed reports store the ranking at publication. Since API 0.10.0 publication also freezes eligible first forecasts in the same transaction. Display, watching and feedback remain explicit.
+The workflow reads a single [TMDB Discover](https://developer.themoviedb.org/reference/discover-movie) page and inspects up to nine distinct non-excluded IDs. All calls including retries draw from a budget of 12 across three execution attempts. Each attempt has a 90-second deadline checked before calls and publication. TMDB errors can leave a retryable mission. Scheduled execution requires the separate local tick command. Inspect status and reason even on HTTP 200. Completed reports store the ranking at publication. Since API 0.10.0 publication also freezes eligible first forecasts in the same transaction. The web client reports qualifying card exposure separately. Watching and feedback require user input.
 
 ### Selecting specialists and temporary preferences
 
@@ -231,7 +231,7 @@ This milestone uses structured controls, deterministic routing, three rule-based
 
 ## Local scheduled discovery
 
-The scheduler is off by default. Run `uv sync --locked` and `uv run alembic upgrade head` in backend against a dedicated development database. Both the API and job read backend/.env. Keep the API on localhost. The job needs PostgreSQL and a TMDB read token for saved discovery. It never invokes a language model.
+The scheduler is off by default. Run `uv sync --locked` and `uv run alembic upgrade head` in backend against a dedicated development database. Both the API and job read backend/.env. Keep the API on localhost. The job needs PostgreSQL and a TMDB read token for saved discovery. Model routing is off by default and requires explicit opt-in.
 
 1. Read GET /autonomy. PUT /autonomy replaces the configuration using the current revision. This example enables daily discovery at 19:00 in India on a fresh database.
 
@@ -258,7 +258,7 @@ Optional `signals_region` in a saved mission or template, for example IN, reques
 
 ## Viewing corrections and discovery diary
 
-Apply migration 0009 before running API 0.12.0. Downgrade to 0007 refuses to discard edited viewing metadata, new event data or diary rows. Back up a personal database before any migration.
+Apply migration 0009 before running API 0.13.0. Downgrade to 0007 refuses to discard edited viewing metadata, new event data or diary rows. Back up a personal database before any migration.
 
 1. Publish a saved manual or scheduled mission. For returned movies with observations and either an audience rating or lasting personal fit, publication freezes the first available estimate per film. Temporary preferences only affect the mission ranking. Existing predictions stay fixed. Unscored films without audience data have no new forecast. Previews and old reports create none.
 2. Read `GET /missions/{id}/diary` for each card's rank, fit, coverage, first prediction available at publication, reported events and optional viewing. Reading does not mark a display. Use `POST /missions/{id}/events` with the actual returned ID and optionally a position from 1 to 5 on the first shown receipt. Repeating a shown receipt with a different position returns 409. Saved and ignored are also explicit event kinds. Neither suppresses a film by itself. Silence is unknown.
@@ -272,13 +272,14 @@ Review the [backend audit](SLICE-1-AUDIT.md) and [reserved results](app/evaluati
 
 ## Before connecting a client
 
-API 0.12.0 requires migration 0009. Apply it with `uv run --locked alembic upgrade head` and check GET /ready. Use only a trusted local interface. This single-owner backend has no login. Keep credentials, TMDB access and model policy on the server.
+API 0.13.0 requires migration 0009. Apply it with `uv run --locked alembic upgrade head` and check GET /ready. Use only a trusted local interface. This single-owner backend has no login. Keep credentials, TMDB access and model policy on the server.
 
 | Operation | Contract |
 |---|---|
 | GET /missions | Newest first. Optional status and scheduled filters. Pagination uses limit 1–100, default 20, and offset starting at 0. Each summary links to GET /missions/{id} without exposing its request or diary. |
+| GET /missions/discover | Latest completed manual and scheduled shortlists, nullable independently. Applies targeted replacements, logged films and dismissals. Each visible card has its owning mission_id, original position, matching signals and shown flag. Reading records no impressions. |
 | GET /missions/saved | Most recent explicit save per movie, newest first. Same pagination. Saves are historical receipts and can include watched films. |
-| POST /missions/{id}/replacement | Supply `{"id":"<new UUID>"}` with an actual UUID. One manual alternative reuses the original strategy, filters, observations and context expiry. It excludes every source card, makes no model request and leaves the schedule unchanged. Retry with the same replacement UUID. |
+| POST /missions/{id}/replacement | Supply `{"id":"<new UUID>"}` with an actual UUID. One manual alternative reuses the original strategy, filters, observations and context expiry. It excludes every source card, makes no model request and leaves the schedule unchanged. Retry with the same replacement UUID. Include replace_tmdb_id for a persistent slot swap. Use the root UUID in the path and send events to the returned card owner. A stale target or concurrent active swap returns 409. Empty alternatives keep the original card. |
 | POST /missions/{id}/events | Optional dismissal reason wrong_mood, unavailable, already_seen or never_show_again. The first receipt is immutable. Conflicting retries get 409. A shown receipt still suppresses scheduled repeats independently. |
 | POST /missions or saved schedule template | Optional origin_country accepts two uppercase letters and requires matching detail evidence. Original language remains separate. Set diversify_languages true to prefer a new known language only among ties. rank_before_diversity exposes the original order. |
 | GET /viewings/{id} and answer writes | question_version 2, profile_version and learning show current contributions for this viewing. A saved answer can have no lasting effect. The check-in response omits the forecast. |

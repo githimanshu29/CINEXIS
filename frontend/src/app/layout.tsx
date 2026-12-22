@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "@fontsource-variable/manrope/index.css";
 import "@fontsource/barlow-condensed/latin-700.css";
 import "./globals.css";
+import "./discovery.css";
 
 export const metadata: Metadata = {
   title: "CINEXIS — Personal cinema",
@@ -13,7 +14,5 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     <html lang="en">
       <body>{children}</body>
     </html>
-
   );
-  
 }
