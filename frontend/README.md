@@ -23,7 +23,7 @@ Tune picks creates a real manual discovery mission, without model routing. Log v
 
 ## Using Discover
 
-Use FastAPI 0.14.0 with migration 0009. Discover loads the latest completed manual and automatic shortlists when available. Automatic results require a scheduled run from the backend. The spotlight and Curated collection remain local.
+Use FastAPI 0.15.0 with migration 0009. Discover loads the latest completed manual and automatic shortlists when available. Automatic results require a scheduled run from the backend. The spotlight and Curated collection remain local.
 
 Open Tune picks to select specialists or use Filters only. Set one to five picks, runtime, years, language, country and one-search exclusions. A cinema region adds worldwide trending and regional now playing candidates. A temporary mood expires after four hours and affects scoring only where supported film attributes exist. It leaves saved preferences unchanged. Open a mission film for evidence, gaps and possible mismatches.
 
@@ -35,6 +35,12 @@ Replace keeps the slot and records a separate run. Dismiss asks for a reason. Wr
 - Find a film accepts a title and optional release year. Check the original title and credits for remakes. Log by title can create a manual entry without contacting TMDB. Manual entries do not exclude a TMDB ID from future discovery.
 - History shows 12 rows per page in recording order. Filter by status or submit a title search. Edit corrects one record. Rewatch starts a new entry with a fresh rating and date. Local watch times are optional. Leave unknown dates blank.
 - If a status change conflicts with a saved answer, review the named questions. Confirming permanently removes those answers and their notes. Cancel preserves them. Changes from another tab can require a new review. Reopen a closed check-in from History.
+
+## Post-watch check-in
+
+Log a viewing or open Library, History and Check-in. The short path saves one answer at a time and suggests up to three questions in total. Stopped viewings start with the reason for stopping. Skip returns to the summary without writing. Finish closes the dialog and keeps only saved answers. To stop prompts for this viewing choose Dismiss questions on the summary. Reopen explicitly from History.
+
+Tell me more lists eligible questions. A moment can include its impact, an optional minute from 0 through 1000 and a private cue up to 180 characters. Cues stay in the local viewing records and never go to a provider. Review answers to edit or remove individual responses. Removal deletes the selected answer and its private details after confirmation. Stale edits require reloading the latest answers. The taste summary compares current evidence with the start of this session or the last explicit reload.
 
 ## Checks
 

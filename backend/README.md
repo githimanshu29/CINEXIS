@@ -276,9 +276,15 @@ GET /viewings accepts optional status and title filters alongside tmdb_id, limit
 
 A PATCH /viewings/{id} that would invalidate saved answers returns HTTP 409 with a structured detail containing code incompatible_answers, questions and profile_version. Review the affected question IDs before explicitly supplying discard_incompatible_at_version. Other conflicts still require review of the latest record. No automatic deletion occurs.
 
+## Check-in responses in API 0.15.0
+
+POST /viewings, GET or PATCH /viewings/{id} and answer mutations now return answered_questions for editing and preference_summary for all five taste dimensions. The summary has current levels, uncertainty, contradiction flags and counts. It excludes private text, other viewings' answers and predictions. It is derived when reading a viewing detail. No new database tables or migration are needed. Dismissed check-ins return no question templates until reopened. Existing answers are preserved.
+
+The guided path prioritizes conflicted, unknown and provisional levels among the aspects the viewer raised. Consistent and explicitly set levels remain manually accessible. A finished film can still get a question about its actual ending. The question set stays at version 2. Use the current profile_version as expected_version for each answer PUT or DELETE. After HTTP 409 reload before submitting another change.
+
 ## Before connecting a client
 
-API 0.14.0 requires migration 0009. Apply it with `uv run --locked alembic upgrade head` and check GET /ready. Use only a trusted local interface. This single-owner backend has no login. Keep credentials, TMDB access and model policy on the server.
+API 0.15.0 requires migration 0009. Apply it with `uv run --locked alembic upgrade head` and check GET /ready. Use only a trusted local interface. This single-owner backend has no login. Keep credentials, TMDB access and model policy on the server.
 
 | Operation | Contract |
 |---|---|

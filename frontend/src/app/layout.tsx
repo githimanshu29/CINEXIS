@@ -4,6 +4,7 @@ import "@fontsource/barlow-condensed/latin-700.css";
 import "./globals.css";
 import "./discovery.css";
 import "./library.css";
+import "./check-in.css";
 
 export const metadata: Metadata = {
   title: "CINEXIS — Personal cinema",

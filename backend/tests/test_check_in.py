@@ -77,3 +77,22 @@ def test_adaptive_prompts_respect_uncertainty_and_bound_follow_ups():
         )
         is None
     )
+
+
+def test_follow_up_respects_uncertainty_and_manual_exploration():
+    answers = {"reaction": ["liked"], "liked": ["pacing", "tension"]}
+    assert (
+        suggest_question("finished", answers, {"pacing": "provisional"}) == "psychological_tension"
+    )
+    assert (
+        suggest_question(
+            "finished", answers, {"pacing": "consistent", "psychological_tension": "explicit"}
+        )
+        is None
+    )
+    assert suggest_question("finished", {"reaction": ["unsure"], "liked": ["ending"]}) is None
+    assert suggest_question("watching", {"reaction": ["liked"], "liked": ["ending"]}) is None
+    assert (
+        suggest_question("finished", {"reaction": ["liked"], "ending": ["ambiguous"]})
+        == "ending_ambiguity"
+    )

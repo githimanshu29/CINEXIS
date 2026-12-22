@@ -9,6 +9,7 @@ from app.repositories import viewing_repository as repository
 from app.schemas.viewing_schema import (
     AnswerInput,
     LearningSignal,
+    PreferenceSummary,
     Status,
     ViewingCreate,
     ViewingEdit,
@@ -46,23 +47,22 @@ def _response(session: Session, viewing: Viewing) -> ViewingResponse:
     state = profile_repository.state(session, write=False)
     answers = repository.answers(session, viewing.id)
     answered = {answer.question_id: answer.choices for answer in answers}
-    learning = []
-    if answers:
-        profile = profile_service.snapshot(session, state)
-        for dimension, preference in profile.preferences.items():
-            for evidence in preference.evidence:
-                if evidence.viewing_id == viewing.id:
-                    learning.append(
-                        LearningSignal(
-                            question_id=evidence.question_id,
-                            dimension=dimension.value,
-                            direction=evidence.direction,
-                            reason=evidence.reason,
-                            current_preference=preference.preferred,
-                            status=preference.status,
-                            has_contradiction=preference.has_contradiction,
-                        )
-                    )
+    profile = profile_service.snapshot(session, state)
+    available = [] if viewing.check_in_dismissed else questions(viewing.status)
+    learning = [
+        LearningSignal(
+            question_id=evidence.question_id,
+            dimension=dimension.value,
+            direction=evidence.direction,
+            reason=evidence.reason,
+            current_preference=preference.preferred,
+            status=preference.status,
+            has_contradiction=preference.has_contradiction,
+        )
+        for dimension, preference in profile.preferences.items()
+        for evidence in preference.evidence
+        if evidence.viewing_id == viewing.id
+    ]
     return ViewingResponse(
         **ViewingSummary.model_validate(viewing).model_dump(),
         profile_version=state.version,
@@ -70,10 +70,15 @@ def _response(session: Session, viewing: Viewing) -> ViewingResponse:
         answers=answers,
         suggested_question_id=None
         if viewing.check_in_dismissed
-        else suggest_question(viewing.status, answered),
-        remaining_questions=[]
-        if viewing.check_in_dismissed
-        else [q for q in questions(viewing.status) if q.id not in answered],
+        else suggest_question(
+            viewing.status, answered, {d: p.status for d, p in profile.preferences.items()}
+        ),
+        preference_summary={
+            dim.value: PreferenceSummary.model_validate(p, from_attributes=True)
+            for dim, p in profile.preferences.items()
+        },
+        remaining_questions=[q for q in available if q.id not in answered],
+        answered_questions=[q for q in available if q.id in answered],
     )
 
 

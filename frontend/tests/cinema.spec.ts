@@ -77,6 +77,10 @@ test("lost response reuses ID, no ending prompt for a stopped viewing, versioned
     rating: null,
     status: "stopped",
     learning: [],
+    question_version: "2",
+    answered_questions: [],
+    answers: [],
+    preference_summary: {},
     profile_version: 7,
     suggested_question_id: "stopped_reason",
     remaining_questions: [
@@ -85,6 +89,7 @@ test("lost response reuses ID, no ending prompt for a stopped viewing, versioned
         prompt: "What made you stop?",
         multiple: false,
         ask_impact: false,
+        accepts_scene: true,
         options: ["interrupted", "too_slow"],
       },
     ],
@@ -100,6 +105,14 @@ test("lost response reuses ID, no ending prompt for a stopped viewing, versioned
     return route.fulfill({
       json: {
         ...record,
+        answers: [
+          {
+            question_id: "stopped_reason",
+            choices: ["interrupted"],
+            revision: 1,
+          },
+        ],
+        answered_questions: record.remaining_questions,
         profile_version: 8,
         suggested_question_id: null,
         remaining_questions: [],

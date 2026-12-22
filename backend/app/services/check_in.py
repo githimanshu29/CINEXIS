@@ -139,7 +139,11 @@ def questions(status: Status) -> list[Question]:
     return result
 
 
-def suggest_question(status: Status, answered: dict[str, list[str]]) -> str | None:
+def suggest_question(
+    status: Status,
+    answered: dict[str, list[str]],
+    preference_status: dict[Dimension, str] | None = None,
+) -> str | None:
     """Keep the default path short. Other eligible questions stay open for voluntary detail."""
     if len(answered) >= 3 or "stopped_reason" in answered:
         return None
@@ -147,18 +151,27 @@ def suggest_question(status: Status, answered: dict[str, list[str]]) -> str | No
         return "stopped_reason"
     if "reaction" not in answered:
         return "reaction"
-    if "ending" in answered.get("liked", []) + answered.get("disliked", []):
-        return "ending" if "ending" not in answered and status == "finished" else None
     reaction = answered["reaction"][0]
     if reaction == "unsure":
         return None
+    aspects = answered.get("liked", []) + answered.get("disliked", [])
+    if status == "finished" and "ending" in aspects and "ending" not in answered:
+        return "ending"
+
+    # Ask only about dimensions the viewer raised. Keep ties in template order.
     if status == "finished" and answered.get("ending") == ["ambiguous"]:
-        if Dimension.ENDING not in answered:
-            return Dimension.ENDING.value
-    for aspect in answered.get("liked", []) + answered.get("disliked", []):
+        aspects.append("ending")
+    priority = {"conflicted": 0, "unknown": 1, "provisional": 2}
+    candidates = []
+    for aspect in aspects:
         dim = ASPECT_DIMENSIONS.get(aspect)
-        if dim and dim not in answered:
-            return dim.value
+        if dim is None or dim in answered or (dim == Dimension.ENDING and status != "finished"):
+            continue
+        uncertainty = (preference_status or {}).get(dim, "unknown")
+        if uncertainty in priority:
+            candidates.append((priority[uncertainty], dim.value))
+    if candidates:
+        return min(candidates, key=lambda item: item[0])[1]
     if reaction == "mixed":
         return next((q for q in ("liked", "disliked") if q not in answered), None)
     target = "liked" if reaction in {"liked", "loved"} else "disliked"

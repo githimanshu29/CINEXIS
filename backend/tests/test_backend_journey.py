@@ -377,3 +377,89 @@ def test_library_filters_before_paging_and_treats_pattern_characters_literally(i
         {"status": "saved"},
     ]:
         assert api.get("/viewings", params=invalid).status_code == 422
+
+
+@pytest.mark.postgres
+def test_check_in_revises_and_removes_evidence_without_erasing_moments(isolated_api):
+    api = isolated_api
+    v = (
+        api.post("/viewings", json={"title": "Night ferry", "status": "finished"})
+        .raise_for_status()
+        .json()
+    )
+    path = "/viewings/" + v["id"]
+
+    def answer(name, version, **data):
+        return (
+            api.put(f"{path}/answers/{name}?expected_version={version}", json=data)
+            .raise_for_status()
+            .json()
+        )
+
+    assert v["preference_summary"]["pacing"]["status"] == "unknown"
+    assert answer("reaction", 0, choices=["loved"])["suggested_question_id"] == "liked"
+    liked = answer("liked", 1, choices=["pacing"])
+    assert liked["suggested_question_id"] == "pacing"
+    assert liked["preference_summary"]["pacing"]["preferred"] is None
+    slow = answer("pacing", 2, choices=["slow"])
+    assert slow["suggested_question_id"] is None
+    assert slow["preference_summary"]["pacing"]["supporting_views"] == 1
+    assert slow["preference_summary"]["pacing"]["status"] == "provisional"
+    moment = answer(
+        "moment", 3, choices=["moved"], impact="mixed", minute=0, scene_cue="  Night platform  "
+    )
+    assert moment["preference_summary"] == slow["preference_summary"]
+    assert {q["id"] for q in moment["answered_questions"]} == {
+        "reaction",
+        "liked",
+        "pacing",
+        "moment",
+    }
+    assert not {q["id"] for q in moment["remaining_questions"]} & {
+        q["id"] for q in moment["answered_questions"]
+    }
+    assert "Night platform" not in str(moment["learning"])
+    assert "Night platform" not in str(api.get("/profile").json())
+    assert "prediction" not in str(moment).lower()
+    fast = answer("pacing", 4, choices=["fast"])
+    assert fast["preference_summary"]["pacing"]["preferred"] == "fast"
+    assert api.delete(path + "/answers/pacing?expected_version=4").status_code == 409
+    removed = api.delete(path + "/answers/pacing?expected_version=5").raise_for_status().json()
+    assert removed["preference_summary"] == liked["preference_summary"]
+    assert next(a for a in removed["answers"] if a["question_id"] == "moment")["minute"] == 0
+    closed = (
+        api.patch(path, json={"revision": 1, "check_in_dismissed": True}).raise_for_status().json()
+    )
+    assert not closed["remaining_questions"] and not closed["answered_questions"]
+    assert closed["profile_version"] == removed["profile_version"] == 6
+    opened = (
+        api.patch(path, json={"revision": 2, "check_in_dismissed": False}).raise_for_status().json()
+    )
+    assert opened["answers"] == removed["answers"] and len(opened["answered_questions"]) == 3
+
+
+@pytest.mark.postgres
+def test_follow_up_prioritizes_unresolved_evidence_over_a_known_preference(isolated_api):
+    api = isolated_api
+
+    def watch():
+        return (
+            "/viewings/"
+            + api.post("/viewings", json={"title": "Echo", "status": "finished"}).json()["id"]
+            + "/answers/"
+        )
+
+    for pace in ("slow", "fast"):
+        api.put(watch() + "pacing", json={"choices": [pace]}).raise_for_status()
+    path = watch()
+    api.put(path + "reaction", json={"choices": ["loved"]}).raise_for_status()
+    response = (
+        api.put(path + "liked", json={"choices": ["tension", "pacing"]}).raise_for_status().json()
+    )
+    assert response["preference_summary"]["pacing"]["status"] == "conflicted"
+    assert response["suggested_question_id"] == "pacing"
+    api.patch("/preferences/pacing", json={"choice": "steady"}).raise_for_status()
+    assert (
+        api.get(path.removesuffix("/answers/")).json()["suggested_question_id"]
+        == "psychological_tension"
+    )

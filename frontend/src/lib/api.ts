@@ -1,4 +1,4 @@
-import { entry, AnswerReview, reviewSchema } from "./library";
+import { AnswerReview, reviewSchema } from "./library";
 import { z } from "zod";
 import { filmSchema } from "./films";
 export const search = z.object({ results: z.array(filmSchema) });
@@ -27,21 +27,7 @@ export const profile = z.object({
     }),
   ),
 });
-export const viewing = entry.extend({
-  profile_version: z.number(),
-  suggested_question_id: z.string().nullable(),
-  remaining_questions: z.array(
-    z.object({
-      id: z.string(),
-      prompt: z.string(),
-      options: z.array(z.string()),
-      multiple: z.boolean(),
-      ask_impact: z.boolean(),
-    }),
-  ),
-  learning: z.array(z.object({ dimension: z.string(), reason: z.string() })),
-});
-export type Viewing = z.infer<typeof viewing>;
+export { viewing, type Viewing } from "./check-in";
 
 export async function api<T>(
   path: string,
@@ -52,7 +38,10 @@ export async function api<T>(
   const res = await fetch("/api/" + path, {
     method,
     cache: "no-store",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
+    headers:
+      body || method === "DELETE"
+        ? { "Content-Type": "application/json" }
+        : undefined,
     body: JSON.stringify(body),
   }).catch(() => {
     throw Error("Connection lost. Check your network and retry.");

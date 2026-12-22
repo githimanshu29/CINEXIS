@@ -118,7 +118,18 @@ class LearningSignal(BaseModel):
     has_contradiction: bool
 
 
+class PreferenceSummary(BaseModel):
+    preferred: str | None
+    status: Literal["unknown", "provisional", "consistent", "conflicted", "explicit"]
+    has_contradiction: bool
+    evidence_count: int
+    supporting_views: int
+    opposing_views: int
+
+
 class ViewingResponse(ViewingSummary):
+    preference_summary: dict[str, PreferenceSummary]
+    answered_questions: list[Question]
     profile_version: int
     learning: list[LearningSignal]
     question_version: str = "2"

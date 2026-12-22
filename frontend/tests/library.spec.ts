@@ -19,6 +19,10 @@ const answer = {
   suggested_question_id: null,
   profile_version: 0,
   learning: [],
+  question_version: "2",
+  answered_questions: [],
+  answers: [],
+  preference_summary: {},
 };
 const header = "**/api/missions/discover";
 test("a mission save survives refresh, retries and keeps evidence separate from bookmarks", async ({
@@ -144,13 +148,13 @@ test("history edits one revision and a rewatch creates a separate unrated viewin
   await press(page, "Finished");
   await page.getByLabel("Rating (optional)").selectOption("");
   await press(page, "Save changes");
-  await expect(page.getByText("Check-in saved")).toBeVisible();
+  await expect(page.getByText("Viewing saved")).toBeVisible();
   expect(writes[0]).toEqual({ revision: 3, status: "finished", rating: null });
   await press(page, "Finish");
   await press(page, "Rewatch Night ferry");
   await expect(page.getByLabel("Rating (optional)")).toHaveValue("");
   await press(page, "Save rewatch");
-  await expect(page.getByText("Check-in saved")).toBeVisible();
+  await expect(page.getByText("Viewing saved")).toBeVisible();
   expect(writes[1]).toEqual({
     id: expect.any(String),
     status: "finished",
@@ -227,7 +231,7 @@ test("mobile pagination, literal search, conflicting edit and manual log", async
   await page.getByLabel("Watched at (optional)").fill("2024-02-29T14:22");
   await page.screenshot({ path: info.outputPath("manual.jpg") });
   await press(page, "Save viewing");
-  await expect(page.getByText("Check-in saved")).toBeVisible();
+  await expect(page.getByText("Viewing saved")).toBeVisible();
 });
 test("year distinguishes editions and passes with original-language title", async ({
   page,
@@ -306,7 +310,7 @@ test("status changes require renewed consent if incompatible answers change", as
   await expect(submit).toBeDisabled();
   await confirm.check();
   await submit.click();
-  await expect(page.getByText("Check-in saved")).toBeVisible();
+  await expect(page.getByText("Viewing saved")).toBeVisible();
   expect(requests.slice(1).map((v) => v.confirmed_removal_at_version)).toEqual([
     1, 2,
   ]);

@@ -1,16 +1,8 @@
+import { answer } from "../../../lib/check-in";
 import { listParams, log, patch, reviewSchema } from "../../../lib/library";
 import { z } from "zod";
 import { filters, replacement, eventSchema } from "../../../lib/discovery";
 const id = z.string().uuid();
-const answer = z
-  .object({
-    choices: z
-      .array(z.string().regex(/^[a-z_]+$/))
-      .min(1)
-      .max(15),
-    impact: z.enum(["helped", "hurt", "mixed", "unsure"]).optional(),
-  })
-  .strict();
 const fail = (status: number) =>
   Response.json({ error: "Request unavailable" }, { status });
 async function handle(
@@ -62,15 +54,17 @@ async function handle(
       return fail(404);
   } else {
     const version = url.searchParams.get("expected_version");
-    const saving =
-      request.method === "PUT" &&
+    const changingAnswer =
+      (request.method === "PUT" || request.method === "DELETE") &&
       group === "viewings" &&
       uuid &&
       kind === "answers" &&
       path.length === 4 &&
-      /^[a-z_]+$/.test(name) &&
+      /^[a-z_]{1,32}$/.test(name) &&
+      url.searchParams.size === 1 &&
       version &&
-      /^\d+$/.test(version);
+      /^\d+$/.test(version) &&
+      Number.isSafeInteger(Number(version));
     const action =
       request.method === "POST" &&
       path.length === 3 &&
@@ -89,7 +83,7 @@ async function handle(
           : kind === "replacement"
             ? replacement
             : null
-        : saving
+        : changingAnswer
           ? answer
           : request.method === "POST" && path.length === 1
             ? group === "missions"
@@ -99,10 +93,15 @@ async function handle(
                 : null
             : null;
     if (!schema) return fail(404);
-    if (saving) target.searchParams.set("expected_version", version);
-    const data = schema.safeParse(await request.json().catch(() => null));
-    if (!data.success) return fail(422);
-    body = JSON.stringify(data.data);
+    if (changingAnswer) target.searchParams.set("expected_version", version);
+    if (request.method === "DELETE") {
+      if (request.body !== null && (await request.text()).length > 0)
+        return fail(422);
+    } else {
+      const data = schema.safeParse(await request.json().catch(() => null));
+      if (!data.success) return fail(422);
+      body = JSON.stringify(data.data);
+    }
   }
   target.pathname = "/" + path.join("/");
   try {
@@ -132,4 +131,10 @@ async function handle(
     );
   }
 }
-export { handle as GET, handle as POST, handle as PATCH, handle as PUT };
+export {
+  handle as GET,
+  handle as POST,
+  handle as DELETE,
+  handle as PATCH,
+  handle as PUT,
+};

@@ -1,0 +1,220 @@
+.check-in {
+  overflow-wrap: anywhere;
+}
+.check-in h2 {
+  line-height: 1.14;
+  margin: 8px 0 16px;
+  letter-spacing: -0.04em;
+}
+.check-in h2:focus {
+  outline: none;
+}
+.check-meta,
+.receipt,
+.scene-fields span,
+.check-footer,
+.check-progress,
+.memory-line > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.check-meta {
+  font-size: 13px;
+  color: var(--sub);
+}
+.receipt,
+.check-meta svg,
+.memory-line b {
+  color: #ffab7f;
+}
+.check-stage {
+  margin-top: 14px;
+}
+.check-stage h3 {
+  margin: 0 0 6px;
+  line-height: 1.3;
+  font-size: clamp(20px, 2vw, 25px);
+  letter-spacing: -0.025em;
+}
+.check-stage p {
+  color: #c9c5c2;
+  margin-bottom: 15px;
+  line-height: 1.55;
+  font-size: 14px;
+}
+.check-stage h4 {
+  font-weight: 700;
+  font-size: 15px;
+  margin: 21px 0 10px;
+}
+.check-progress {
+  gap: 6px;
+  margin-block: 4px 24px;
+}
+.check-progress i {
+  height: 3px;
+  flex: 1;
+  border-radius: 2px;
+  background: var(--line);
+}
+.check-progress [data-step="true"] {
+  background: var(--accent);
+}
+.check-stage .actions {
+  margin-top: 20px;
+  gap: 22px;
+  font-size: 14px;
+}
+.check-stage .options button {
+  min-height: 42px;
+  gap: 5px;
+}
+.check-in button:disabled {
+  cursor: default;
+}
+.check-stage .actions button:last-child,
+.check-footer button,
+.saved-answer button,
+.continue {
+  min-height: 44px;
+}
+.check-footer {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  font-size: 13px;
+  flex-wrap: wrap;
+  gap: 0 19px;
+}
+.check-footer button {
+  gap: 2px;
+}
+.check-footer svg {
+  width: 15px;
+}
+.check-footer .secondary {
+  margin-left: auto;
+}
+.dismiss-check {
+  color: var(--sub);
+  font-size: 13px;
+  margin-top: 10px;
+  min-height: 36px;
+}
+.scene-fields {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 14px;
+}
+.scene-fields input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 9px;
+  background: #222225;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  font-weight: 500;
+}
+.scene-fields label {
+  min-width: 0;
+}
+.scene-fields small {
+  margin-top: 10px;
+}
+.topics h4,
+.memory-diff h4 {
+  color: #ffab7f;
+}
+.topics button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  padding-block: 13px;
+  border-top: 1px solid var(--line);
+  line-height: 1.55;
+  font-size: 14px;
+}
+.topics svg {
+  flex-shrink: 0;
+}
+.saved-answer,
+.memory-line {
+  border-top: 1px solid var(--line);
+  padding: 13px 0 6px;
+  margin-top: 12px;
+}
+.saved-answer strong,
+.memory-line strong {
+  display: block;
+  margin: 5px 0;
+}
+.saved-answer button {
+  margin-right: 22px;
+  font-size: 13px;
+}
+.saved-answer p,
+.memory-line p {
+  font-size: 14px;
+  white-space: pre-wrap;
+  margin: 6px 0;
+}
+.confirm-answer {
+  padding: 9px 14px 4px;
+  border-radius: 12px;
+  background: #3c2118;
+  margin-top: 10px;
+}
+.memory-line > div {
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+@media (hover: hover) {
+  .check-footer button:hover,
+  .topics button:hover,
+  .saved-answer button:hover,
+  .dismiss-check:hover {
+    color: #ffab7f;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .check-stage {
+    animation: check-step 0.24s var(--ease);
+  }
+  @keyframes check-step {
+    from {
+      opacity: 0;
+      transform: translateX(7px);
+    }
+  }
+}
+@media (max-width: 540px) {
+  .scene-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .scene-fields input {
+    font-size: 16px;
+  }
+  .scene-fields label {
+    margin-top: 15px;
+  }
+  .check-footer {
+    gap: 0 14px;
+  }
+  .check-in .options button {
+    padding-inline: 13px;
+    font-size: 13px;
+  }
+  .check-stage .actions {
+    gap: 12px;
+  }
+  .check-meta {
+    font-size: 12px;
+  }
+  .check-footer .secondary {
+    padding-inline: 14px;
+  }
+}
