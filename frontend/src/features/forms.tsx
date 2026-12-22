@@ -22,12 +22,14 @@ export function CheckIn({
   film,
   edit,
   rewatch,
+  review = false,
   id,
   close,
 }: {
   film?: Film;
   edit?: Entry;
   rewatch?: Entry;
+  review?: boolean;
   id?: string;
   close: () => void;
 }) {
@@ -46,7 +48,8 @@ export function CheckIn({
     );
   if (id && resumed.isFetching) return <p role="status">Loading check-in…</p>;
   const initial = created ?? resumed.data;
-  if (initial) return <Session initial={initial} close={close} />;
+  if (initial)
+    return <Session initial={initial} close={close} review={review} />;
   if (id) return <p role="status">Loading check-in…</p>;
   return (
     <LogViewing
@@ -65,11 +68,23 @@ type Action =
   | { kind: "delete"; question: string }
   | { kind: "dismiss" | "reopen" | "reload" };
 
-function Session({ initial, close }: { initial: Viewing; close: () => void }) {
+function Session({
+  initial,
+  close,
+  review,
+}: {
+  initial: Viewing;
+  close: () => void;
+  review: boolean;
+}) {
   const client = useQueryClient();
   const [view, update] = useState(initial);
   const [baseline, resetBaseline] = useState(initial.preference_summary);
-  const [panel, setPanel] = useState<Panel>("guided");
+  const [panel, setPanel] = useState<Panel>(
+    review && initial.answers.length && !initial.check_in_dismissed
+      ? "review"
+      : "guided",
+  );
   const [selected, select] = useState("");
   const [remove, setRemove] = useState("");
   const [notice, show] = useState("");

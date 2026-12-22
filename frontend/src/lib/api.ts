@@ -1,3 +1,4 @@
+import { ProfileConflict } from "./taste";
 import { AnswerReview, reviewSchema } from "./library";
 import { z } from "zod";
 import { filmSchema } from "./films";
@@ -14,19 +15,6 @@ export const runs = z.array(
     scheduled_for: z.string().nullable(),
   }),
 );
-export const profile = z.object({
-  preferences: z.record(
-    z.string(),
-    z.object({
-      preferred: z.string().nullable(),
-      status: z.string(),
-      evidence_count: z.number(),
-      evidence: z.array(
-        z.object({ reason: z.string(), question_id: z.string() }),
-      ),
-    }),
-  ),
-});
 export { viewing, type Viewing } from "./check-in";
 
 export async function api<T>(
@@ -46,6 +34,8 @@ export async function api<T>(
   }).catch(() => {
     throw Error("Connection lost. Check your network and retry.");
   });
+  if (res.status === 409 && path.startsWith("preferences/"))
+    throw new ProfileConflict();
   if (res.status === 409 && method === "PATCH") {
     const review = reviewSchema.safeParse(await res.json().catch(() => null));
     if (review.success) throw new AnswerReview(review.data.detail);

@@ -282,9 +282,15 @@ POST /viewings, GET or PATCH /viewings/{id} and answer mutations now return answ
 
 The guided path prioritizes conflicted, unknown and provisional levels among the aspects the viewer raised. Consistent and explicitly set levels remain manually accessible. A finished film can still get a question about its actual ending. The question set stays at version 2. Use the current profile_version as expected_version for each answer PUT or DELETE. After HTTP 409 reload before submitting another change.
 
+## Taste profile in API 0.16.0
+
+GET /profile and successful PATCH or DELETE /preferences/{dimension} responses include forgotten_through and a sources object keyed by viewing UUID. Each retained source supplies title, optional TMDB ID, optional watch time and recording time. Multiple dimensions can reference the same source. The profile omits private scene cues and ratings. Preview and internal scoring keep the smaller profile shape.
+
+The browser proxy requires expected_version on each preference write. Direct API clients should also supply it to protect against stale edits. There is no schema change in this release.
+
 ## Before connecting a client
 
-API 0.15.0 requires migration 0009. Apply it with `uv run --locked alembic upgrade head` and check GET /ready. Use only a trusted local interface. This single-owner backend has no login. Keep credentials, TMDB access and model policy on the server.
+API 0.16.0 requires migration 0009. Apply it with `uv run --locked alembic upgrade head` and check GET /ready. Use only a trusted local interface. This single-owner backend has no login. Keep credentials, TMDB access and model policy on the server.
 
 | Operation | Contract |
 |---|---|

@@ -1,3 +1,4 @@
+import { correctionFor, dimension } from "../../../lib/taste";
 import { answer } from "../../../lib/check-in";
 import { listParams, log, patch, reviewSchema } from "../../../lib/library";
 import { z } from "zod";
@@ -54,6 +55,20 @@ async function handle(
       return fail(404);
   } else {
     const version = url.searchParams.get("expected_version");
+    const versioned =
+      url.searchParams.size === 1 &&
+      version !== null &&
+      /^\d+$/.test(version) &&
+      Number.isSafeInteger(Number(version));
+    const dim = dimension.safeParse(key);
+    const preference =
+      versioned &&
+      path.length === 2 &&
+      group === "preferences" &&
+      dim.success &&
+      (request.method === "PATCH" || request.method === "DELETE")
+        ? correctionFor(dim.data)
+        : null;
     const changingAnswer =
       (request.method === "PUT" || request.method === "DELETE") &&
       group === "viewings" &&
@@ -61,10 +76,7 @@ async function handle(
       kind === "answers" &&
       path.length === 4 &&
       /^[a-z_]{1,32}$/.test(name) &&
-      url.searchParams.size === 1 &&
-      version &&
-      /^\d+$/.test(version) &&
-      Number.isSafeInteger(Number(version));
+      versioned;
     const action =
       request.method === "POST" &&
       path.length === 3 &&
@@ -75,25 +87,28 @@ async function handle(
       group === "viewings" &&
       uuid &&
       path.length === 2;
-    const schema = editing
-      ? patch
-      : action
-        ? kind === "events"
-          ? eventSchema
-          : kind === "replacement"
-            ? replacement
-            : null
-        : changingAnswer
-          ? answer
-          : request.method === "POST" && path.length === 1
-            ? group === "missions"
-              ? filters
-              : group === "viewings"
-                ? log
-                : null
-            : null;
+    const schema =
+      preference ??
+      (editing
+        ? patch
+        : action
+          ? kind === "events"
+            ? eventSchema
+            : kind === "replacement"
+              ? replacement
+              : null
+          : changingAnswer
+            ? answer
+            : request.method === "POST" && path.length === 1
+              ? group === "missions"
+                ? filters
+                : group === "viewings"
+                  ? log
+                  : null
+              : null);
     if (!schema) return fail(404);
-    if (changingAnswer) target.searchParams.set("expected_version", version);
+    if (versioned && (changingAnswer || preference))
+      target.searchParams.set("expected_version", version);
     if (request.method === "DELETE") {
       if (request.body !== null && (await request.text()).length > 0)
         return fail(422);

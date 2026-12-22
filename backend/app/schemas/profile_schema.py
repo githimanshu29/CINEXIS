@@ -75,3 +75,18 @@ class TasteProfile(BaseModel):
     version: int | None
     rules_version: str = "1"
     preferences: dict[Dimension, Preference]
+
+
+class EvidenceSource(BaseModel):
+    title: str
+    tmdb_id: int | None
+    watched_at: datetime | None
+    recorded_at: datetime
+
+
+class ProfileDetail(TasteProfile):
+    """Owner-facing context only. Scoring and synthetic previews use TasteProfile."""
+
+    version: int
+    sources: dict[UUID, EvidenceSource]
+    forgotten_through: dict[Dimension, int]

@@ -148,3 +148,49 @@ def test_personal_answers_stay_out_of_preview_and_ratings_are_not_feature_votes(
         == "steady"
     )
     assert profile(api) == profile_before
+
+
+def test_profile_sources_include_only_retained_viewings_and_no_private_cues(api):
+    a = start(api)
+    b = start(api)
+    other = start(api)
+    for path in (a, b, other):
+        api.put(
+            path + "/answers/moment",
+            json={"choices": ["curious"], "scene_cue": "DO-NOT-EXPOSE", "minute": 42},
+        ).raise_for_status()
+    api.put(a + "/answers/liked", json={"choices": ["pacing", "tension"]}).raise_for_status()
+    api.put(a + "/answers/pacing", json={"choices": ["slow"]}).raise_for_status()
+    api.put(b + "/answers/pacing", json={"choices": ["fast"]}).raise_for_status()
+    before = profile(api)
+    first, second = a.split("/")[-1], b.split("/")[-1]
+    assert set(before["sources"]) == {first, second}
+    assert before["preferences"]["pacing"]["evidence_count"] == 2
+    assert before["sources"][first] == {
+        "title": "Synthetic film",
+        "tmdb_id": None,
+        "recorded_at": api.get(a).json()["recorded_at"],
+        "watched_at": None,
+    }
+    assert "DO-NOT-EXPOSE" not in str(before)
+    correction = (
+        api.patch("/preferences/pacing?expected_version=6", json={"choice": "steady"})
+        .raise_for_status()
+        .json()
+    )
+    assert (
+        correction["sources"] == before["sources"]
+        and correction["preferences"]["pacing"]["has_contradiction"]
+    )
+    assert api.delete("/preferences/pacing?expected_version=6").status_code == 409
+    forgotten = api.delete("/preferences/pacing?expected_version=7").raise_for_status().json()
+    assert forgotten == profile(api) and forgotten["forgotten_through"] == {"pacing": 7}
+    assert set(forgotten["sources"]) == {first}  # a still contributes tension
+    assert len(api.get(b).json()["answers"]) == 2
+    assert (
+        api.delete("/preferences/psychological_tension?expected_version=8").json()["sources"] == {}
+    )
+    assert (
+        "sources"
+        not in api.post("/profile/preview", json={"viewings": []}).raise_for_status().json()
+    )

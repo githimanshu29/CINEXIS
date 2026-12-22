@@ -29,7 +29,8 @@ import {
   localSearch,
   duration,
 } from "@/lib/films";
-import { api, search, profile, runs, mission } from "@/lib/api";
+import { Taste } from "./taste";
+import { api, search, runs, mission } from "@/lib/api";
 import { Meta, Spotlight } from "./spotlight";
 import { Library, type LibraryTab } from "./library";
 import type { Entry } from "@/lib/library";
@@ -290,7 +291,7 @@ function App() {
           </>
         ) : (
           <section className="page">
-            {section !== "Library" && <h1>{section}</h1>}
+            {section === "Activity" && <h1>{section}</h1>}
             {section === "Library" ? (
               <Library
                 tab={tab}
@@ -311,7 +312,10 @@ function App() {
                 )}
               />
             ) : section === "Taste profile" ? (
-              <Taste />
+              <Taste
+                resume={(id) => show({ type: "check", id })}
+                start={() => show({ type: "search" })}
+              />
             ) : (
               <Runs select={(id) => show({ type: "run", id })} />
             )}
@@ -341,6 +345,7 @@ function App() {
           )}
           {panel.type === "check" && (
             <CheckIn
+              review={section === "Taste profile"}
               edit={panel.edit}
               rewatch={panel.rewatch}
               id={panel.id}
@@ -656,35 +661,6 @@ export function Pending({
   ) : query.isPending ? (
     <p role="status">Loading…</p>
   ) : null;
-}
-function Taste() {
-  const query = useQuery({
-    queryKey: ["profile"],
-    queryFn: () => api("profile", profile),
-  });
-  return (
-    <>
-      <p>Preferences inferred from your check-ins and explicit corrections.</p>
-      <Pending query={query} />
-      {Object.entries(query.data?.preferences ?? {}).map(([name, p]) => (
-        <details key={name}>
-          <summary>
-            {human(name)}
-            <small>
-              {human(p.preferred ?? "unknown")} · {human(p.status)} ·{" "}
-              {p.evidence_count} observations
-            </small>
-          </summary>
-          {!p.evidence.length && <p>No supporting answers yet.</p>}
-          {p.evidence.map((e, i) => (
-            <p key={i}>
-              {human(e.question_id)} — {human(e.reason)}
-            </p>
-          ))}
-        </details>
-      ))}
-    </>
-  );
 }
 function Runs({ select }: { select: (id: string) => void }) {
   const query = useQuery({
