@@ -25,12 +25,14 @@ import {
   shelf,
   filmSchema,
   imageUrl,
-  human,
   localSearch,
   duration,
 } from "@/lib/films";
 import { Taste } from "./taste";
-import { api, search, runs, mission } from "@/lib/api";
+import { ActivityPage, Run } from "./activity";
+import { ScheduleEditor } from "./schedule";
+import type { ScheduleUpdate } from "@/lib/activity";
+import { api, search } from "@/lib/api";
 import { Meta, Spotlight } from "./spotlight";
 import { Library, type LibraryTab } from "./library";
 import type { Entry } from "@/lib/library";
@@ -57,6 +59,7 @@ type Panel =
   | { type: "search" | "tune" }
   | { type: "details"; film: Film }
   | { type: "check"; film?: Film; id?: string; edit?: Entry; rewatch?: Entry }
+  | { type: "schedule"; initial: ScheduleUpdate }
   | { type: "run"; id: string };
 const bookmark = filmSchema.omit({
   explanation: true,
@@ -291,7 +294,6 @@ function App() {
           </>
         ) : (
           <section className="page">
-            {section === "Activity" && <h1>{section}</h1>}
             {section === "Library" ? (
               <Library
                 tab={tab}
@@ -317,7 +319,10 @@ function App() {
                 start={() => show({ type: "search" })}
               />
             ) : (
-              <Runs select={(id) => show({ type: "run", id })} />
+              <ActivityPage
+                edit={(initial) => show({ type: "schedule", initial })}
+                select={(id) => show({ type: "run", id })}
+              />
             )}
           </section>
         )}
@@ -368,7 +373,15 @@ function App() {
               }}
             />
           )}
-          {panel.type === "run" && <Run id={panel.id} open={open} />}
+          {panel.type === "schedule" && (
+            <ScheduleEditor initial={panel.initial} close={close} />
+          )}
+          {panel.type === "run" && (
+            <Run
+              id={panel.id}
+              films={(items) => <FilmRows items={items} open={open} />}
+            />
+          )}
           {notice && <p role="alert">{notice}</p>}
         </Modal>
       )}
@@ -642,81 +655,6 @@ function Details({
           {saved ? "In watchlist" : "Watchlist"}
         </button>
       </div>
-    </>
-  );
-}
-
-export function Pending({
-  query,
-}: {
-  query: { isPending: boolean; error: Error | null; refetch: () => unknown };
-}) {
-  return query.error ? (
-    <div role="alert">
-      <p>{query.error.message}</p>
-      <button className="link" onClick={() => query.refetch()}>
-        Retry
-      </button>
-    </div>
-  ) : query.isPending ? (
-    <p role="status">Loading…</p>
-  ) : null;
-}
-function Runs({ select }: { select: (id: string) => void }) {
-  const query = useQuery({
-    queryKey: ["runs"],
-    queryFn: () => api("missions", runs),
-  });
-  return (
-    <>
-      <p>Recent manual and scheduled discovery missions.</p>
-      <Pending query={query} />
-      {query.data?.length === 0 && (
-        <p>Choose Tune picks in Discover to run your first mission.</p>
-      )}
-      {query.data?.map((r) => (
-        <button className="list" key={r.id} onClick={() => select(r.id)}>
-          <span>
-            {r.scheduled_for ? "Scheduled" : "Manual"} ·{" "}
-            {new Date(r.created_at).toLocaleString()}
-            <small>
-              {human(r.status)} · {r.result_count} films · {r.catalogue_calls}{" "}
-              catalogue calls
-            </small>
-          </span>
-          <ChevronRight className="ml-auto" />
-        </button>
-      ))}
-    </>
-  );
-}
-function Run({ id, open }: { id: string; open: Open }) {
-  const query = useQuery({
-    queryKey: ["run", id],
-    queryFn: () => api("missions/" + id, mission),
-  });
-  const r = query.data;
-  return (
-    <>
-      <h2>Mission details</h2>
-      <Pending query={query} />
-      {r && (
-        <>
-          <p>
-            {human(r.status)} ·{" "}
-            {r.selected_agents.map(human).join(", ") || "Direct search"}
-          </p>
-          <FilmRows items={r.results} open={open} />
-          <details>
-            <summary>Execution trace</summary>
-            {r.trace.map((t, i) => (
-              <p key={i}>
-                {human(t.node)} · {human(t.action)} · {t.elapsed_ms} ms
-              </p>
-            ))}
-          </details>
-        </>
-      )}
     </>
   );
 }

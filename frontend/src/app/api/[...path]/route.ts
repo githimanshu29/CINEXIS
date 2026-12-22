@@ -1,3 +1,4 @@
+import { activityParams, update } from "../../../lib/activity";
 import { correctionFor, dimension } from "../../../lib/taste";
 import { answer } from "../../../lib/check-in";
 import { listParams, log, patch, reviewSchema } from "../../../lib/library";
@@ -28,7 +29,14 @@ async function handle(
   const uuid = id.safeParse(key).success;
   let body: string | undefined;
   if (request.method === "GET") {
-    if (group === "movies" && key === "search" && path.length === 2) {
+    if (
+      (group === "missions" && path.length === 1) ||
+      (group === "activity" && key === "daily" && path.length === 2)
+    ) {
+      const params = activityParams(url.searchParams, group === "missions");
+      if (params === null) return fail(422);
+      target.search = params;
+    } else if (group === "movies" && key === "search" && path.length === 2) {
       const q = url.searchParams.get("query")?.trim();
       if (!q || q.length > 200) return fail(422);
       target.searchParams.set("query", q);
@@ -46,7 +54,8 @@ async function handle(
       if (params === null) return fail(422);
       target.search = params;
     } else if (!(
-      (path.length === 1 && ["profile", "missions"].includes(group)) ||
+      (path.length === 1 &&
+        (group === "profile" || (group === "autonomy" && !url.search))) ||
       (path.length === 2 &&
         ((group === "missions" && key === "discover") ||
           (group === "movies" && /^\d+$/.test(key)) ||
@@ -87,32 +96,33 @@ async function handle(
       group === "viewings" &&
       uuid &&
       path.length === 2;
-    const schema =
-      preference ??
-      (editing
-        ? patch
-        : action
-          ? kind === "events"
-            ? eventSchema
-            : kind === "replacement"
-              ? replacement
-              : null
-          : changingAnswer
-            ? answer
-            : request.method === "POST" && path.length === 1
-              ? group === "missions"
-                ? filters
-                : group === "viewings"
-                  ? log
-                  : null
-              : null);
-    if (!schema) return fail(404);
+    const cancel = action && kind === "cancel" && !url.search;
+    const schedule =
+      group === "autonomy" &&
+      path.length === 1 &&
+      request.method === "PUT" &&
+      !url.search;
+    function writeSchema() {
+      if (schedule) return update;
+      if (preference) return preference;
+      if (editing) return patch;
+      if (action && kind === "events") return eventSchema;
+      if (action && kind === "replacement") return replacement;
+      if (changingAnswer) return answer;
+      if (request.method === "POST" && path.length === 1) {
+        if (group === "missions") return filters;
+        if (group === "viewings") return log;
+      }
+      return null;
+    }
+    const schema = writeSchema();
+    if (!schema && !cancel) return fail(404);
     if (versioned && (changingAnswer || preference))
       target.searchParams.set("expected_version", version);
-    if (request.method === "DELETE") {
+    if (request.method === "DELETE" || cancel) {
       if (request.body !== null && (await request.text()).length > 0)
         return fail(422);
-    } else {
+    } else if (schema) {
       const data = schema.safeParse(await request.json().catch(() => null));
       if (!data.success) return fail(422);
       body = JSON.stringify(data.data);

@@ -2,19 +2,9 @@ import { ProfileConflict } from "./taste";
 import { AnswerReview, reviewSchema } from "./library";
 import { z } from "zod";
 import { filmSchema } from "./films";
+export class ScheduleConflict extends Error {}
 export const search = z.object({ results: z.array(filmSchema) });
 export { mission } from "./discovery";
-export const runs = z.array(
-  z.object({
-    id: z.string(),
-    created_at: z.string(),
-    status: z.string(),
-    result_count: z.number(),
-    catalogue_calls: z.number(),
-    selected_agents: z.array(z.string()),
-    scheduled_for: z.string().nullable(),
-  }),
-);
 export { viewing, type Viewing } from "./check-in";
 
 export async function api<T>(
@@ -27,13 +17,15 @@ export async function api<T>(
     method,
     cache: "no-store",
     headers:
-      body || method === "DELETE"
-        ? { "Content-Type": "application/json" }
-        : undefined,
+      method !== "GET" ? { "Content-Type": "application/json" } : undefined,
     body: JSON.stringify(body),
   }).catch(() => {
     throw Error("Connection lost. Check your network and retry.");
   });
+  if (res.status === 409 && path === "autonomy")
+    throw new ScheduleConflict(
+      "Schedule changed elsewhere. Reload the latest settings before editing.",
+    );
   if (res.status === 409 && path.startsWith("preferences/"))
     throw new ProfileConflict();
   if (res.status === 409 && method === "PATCH") {

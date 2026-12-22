@@ -19,7 +19,7 @@ Open http://127.0.0.1:3000. To use the pinned pnpm version without installing it
 
 The four spotlight titles and curated shelf work without FastAPI. Arrows, touch swipes and the progress segments change the spotlight. Ctrl+K or Cmd+K opens search. Typing searches the bundled titles. Submitting also queries TMDB through FastAPI. Watchlist bookmarks live in localStorage for the current browser origin and can be removed in Library. They are separate from mission event receipts.
 
-Tune picks creates a real manual discovery mission, without model routing. Log viewing writes a viewing. Save answer writes the selected check-in answer. Those actions need a configured backend and can affect future recommendations. Activity shows the latest 20 missions. Library includes paginated records. Taste profile lets you inspect and correct the five preferences. Activity includes scheduled runs but does not change the schedule.
+Tune picks creates a real manual discovery mission, without model routing. Log viewing writes a viewing. Save answer writes the selected check-in answer. Those actions need a configured backend and can affect future recommendations. Activity shows paginated mission history and daily totals. Library includes paginated records. Taste profile lets you inspect and correct the five preferences. Activity also controls automatic discovery.
 
 ## Using Discover
 
@@ -47,6 +47,22 @@ Tell me more lists eligible questions. A moment can include its impact, an optio
 Open Taste profile from the navigation or your avatar. Select a dimension to inspect the evidence grouped by viewing. Open a title to review that particular check-in. A missing watch date shows the date logged. The marks indicate the preferred level. They do not estimate confidence.
 
 Select a level and save it to give that choice priority in future rankings. Clear correction returns to the eligible check-ins. Forget preference permanently excludes earlier answers for this dimension and clears the correction. It preserves the diary and past recommendations. Editing an excluded answer keeps it excluded. New answers can still contribute. Both actions ask for confirmation. If another tab has changed the profile, reload it and review the new evidence before trying again.
+
+## Activity and automatic discovery
+
+Open Activity, choose Set schedule, and save a local time, an IANA time zone, daily or weekly frequency and search settings. Enable automatic discovery is opt-in. The next slot is shown in the schedule's zone. Mission history uses device time. The daily report uses the configured zone. The server calculates the calendar and handles missed slots.
+
+The web interface does not launch a timer. With a configured backend, run the following from the backend folder on a computer that stays on.
+
+~~~powershell
+uv run --locked python -m app.scheduling --watch
+~~~
+
+See [local scheduling](../backend/README.md#local-scheduled-discovery) for one-shot checks and Windows Task Scheduler. There is no worker heartbeat or hosted job. A saved schedule alone cannot guarantee execution.
+
+Run now starts a manual mission using the saved search, even during a pause. Retry run reuses its request ID while the panel stays mounted. Check mission history after a reload or ambiguous failure. Pause preserves the schedule cursor. Replacing the search or calendar and turning off automation can cancel unfinished automatic work. Opening one mission lets you inspect the trace and cancel that specific unfinished run. An in-flight request can finish.
+
+The editor accepts ordinary filters and rule-based specialists. Advanced API templates containing routing, temporary context or authored observations are read-only in Activity. Use the backend to manage these settings. A stale change requires reloading the schedule. Daily totals distinguish published picks, distinct films and shown events. Opening a report creates no display receipt.
 
 ## Checks
 

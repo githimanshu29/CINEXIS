@@ -69,7 +69,7 @@ it("restricts display and dismissal payloads", () => {
   ])
     expect(eventSchema.safeParse({ tmdb_id: 31, ...bad }).success).toBe(false);
 });
-it("allows only the shelf read, typed swap and event writes through the new paths", async () => {
+it("allows shelf reads, typed swaps and events, and rejects cancellation payloads", async () => {
   const headers = {
     host: "localhost:3000",
     origin: "http://localhost:3000",
@@ -114,7 +114,7 @@ it("allows only the shelf read, typed swap and event writes through the new path
         })
       ).status,
     ).toBe(422);
-    expect((await send(["missions", id, "cancel"], {})).status).toBe(404);
+    expect((await send(["missions", id, "cancel"], {})).status).toBe(422);
     expect(spy).toHaveBeenCalledTimes(3);
   } finally {
     spy.mockRestore();

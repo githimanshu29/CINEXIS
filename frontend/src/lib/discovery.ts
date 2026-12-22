@@ -39,10 +39,11 @@ const id = z.string().uuid();
 const movieId = z.number().int().positive().max(2147483647);
 const year = z.number().int().min(1880).max(2200);
 const country = z.string().regex(/^[A-Z]{2}$/);
-export const filters = z
+export const criteria = z
   .strictObject({
-    id,
-    intent: z.enum(["filters", "specialists", "investigation"]).optional(),
+    intent: z
+      .enum(["filters", "specialists", "investigation", "thriller"])
+      .optional(),
     agents: z
       .array(z.enum(["thriller", "sci_fi", "hidden_gems"]))
       .min(1)
@@ -61,9 +62,6 @@ export const filters = z
     origin_country: country.optional(),
     signals_region: country.optional(),
     exclude: z.array(movieId).max(500).optional(),
-    context: z
-      .strictObject({ preferences: preference, expires_at: z.iso.datetime() })
-      .optional(),
   })
   .refine((v) => !v.year_from || !v.year_to || v.year_from <= v.year_to, {
     message: "Start year must be before or equal to end year.",
@@ -71,12 +69,23 @@ export const filters = z
   .refine((v) =>
     v.intent === "filters"
       ? !v.agents
-      : !!v.agents && new Set(v.agents).size === v.agents.length,
+      : v.agents
+        ? new Set(v.agents).size === v.agents.length
+        : v.intent === "thriller" || v.intent === "investigation",
   )
   .refine((v) => !v.sci_fi_focus || v.agents?.includes("sci_fi"))
   .refine(
-    (v) => v.intent !== "investigation" || v.agents?.includes("thriller"),
+    (v) =>
+      (v.intent !== "investigation" && v.intent !== "thriller") ||
+      !v.agents ||
+      v.agents.includes("thriller"),
   );
+export const filters = criteria.safeExtend({
+  id,
+  context: z
+    .strictObject({ preferences: preference, expires_at: z.iso.datetime() })
+    .optional(),
+});
 export const replacement = z.strictObject({ id, replace_tmdb_id: movieId });
 export const eventSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("saved"), tmdb_id: movieId }),
@@ -178,7 +187,12 @@ export const mission = summary.extend({
   reason: z.string().nullable(),
   results: z.array(card),
   trace: z.array(
-    z.object({ node: z.string(), action: z.string(), elapsed_ms: z.number() }),
+    z.object({
+      node: z.string(),
+      action: z.string(),
+      elapsed_ms: z.number(),
+      tmdb_id: z.number().nullish(),
+    }),
   ),
 });
 

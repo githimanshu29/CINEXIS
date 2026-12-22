@@ -6,6 +6,7 @@ import "./discovery.css";
 import "./library.css";
 import "./check-in.css";
 import "./taste.css";
+import "./activity.css";
 
 export const metadata: Metadata = {
   title: "CINEXIS — Personal cinema",
