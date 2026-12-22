@@ -1,14 +1,7 @@
+import { listParams, log, patch, reviewSchema } from "../../../lib/library";
 import { z } from "zod";
 import { filters, replacement, eventSchema } from "../../../lib/discovery";
 const id = z.string().uuid();
-const log = z
-  .object({
-    id,
-    tmdb_id: z.number().int().positive(),
-    status: z.enum(["finished", "stopped", "watching"]),
-    rating: z.number().min(1).max(10).optional(),
-  })
-  .strict();
 const answer = z
   .object({
     choices: z
@@ -46,9 +39,21 @@ async function handle(
       const q = url.searchParams.get("query")?.trim();
       if (!q || q.length > 200) return fail(422);
       target.searchParams.set("query", q);
+      const year = url.searchParams.get("year");
+      if (year !== null) {
+        if (!/^\d{4}$/.test(year) || Number(year) < 1880 || Number(year) > 2100)
+          return fail(422);
+        target.searchParams.set("year", year);
+      }
+    } else if (
+      (group === "viewings" && path.length === 1) ||
+      (group === "missions" && key === "saved" && path.length === 2)
+    ) {
+      const params = listParams(url.searchParams, group === "viewings");
+      if (params === null) return fail(422);
+      target.search = params;
     } else if (!(
-      (path.length === 1 &&
-        ["profile", "missions", "viewings"].includes(group)) ||
+      (path.length === 1 && ["profile", "missions"].includes(group)) ||
       (path.length === 2 &&
         ((group === "missions" && key === "discover") ||
           (group === "movies" && /^\d+$/.test(key)) ||
@@ -71,21 +76,28 @@ async function handle(
       path.length === 3 &&
       group === "missions" &&
       uuid;
-    const schema = action
-      ? kind === "events"
-        ? eventSchema
-        : kind === "replacement"
-          ? replacement
-          : null
-      : saving
-        ? answer
-        : request.method === "POST" && path.length === 1
-          ? group === "missions"
-            ? filters
-            : group === "viewings"
-              ? log
-              : null
-          : null;
+    const editing =
+      request.method === "PATCH" &&
+      group === "viewings" &&
+      uuid &&
+      path.length === 2;
+    const schema = editing
+      ? patch
+      : action
+        ? kind === "events"
+          ? eventSchema
+          : kind === "replacement"
+            ? replacement
+            : null
+        : saving
+          ? answer
+          : request.method === "POST" && path.length === 1
+            ? group === "missions"
+              ? filters
+              : group === "viewings"
+                ? log
+                : null
+            : null;
     if (!schema) return fail(404);
     if (saving) target.searchParams.set("expected_version", version);
     const data = schema.safeParse(await request.json().catch(() => null));
@@ -102,6 +114,14 @@ async function handle(
       redirect: "error",
       signal: AbortSignal.timeout(95000),
     });
+    if (request.method === "PATCH" && res.status === 409) {
+      const parsed = reviewSchema.safeParse(await res.json().catch(() => null));
+      if (parsed.success)
+        return Response.json(parsed.data, {
+          status: 409,
+          headers: { "Cache-Control": "private, no-store" },
+        });
+    }
     if (!res.ok) return fail(res.status);
     return Response.json(await res.json(), {
       headers: { "Cache-Control": "private, no-store" },
@@ -112,4 +132,4 @@ async function handle(
     );
   }
 }
-export { handle as GET, handle as POST, handle as PUT };
+export { handle as GET, handle as POST, handle as PATCH, handle as PUT };

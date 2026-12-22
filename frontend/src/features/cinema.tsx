@@ -29,8 +29,10 @@ import {
   localSearch,
   duration,
 } from "@/lib/films";
-import { api, search, profile, runs, historySchema, mission } from "@/lib/api";
+import { api, search, profile, runs, mission } from "@/lib/api";
 import { Meta, Spotlight } from "./spotlight";
+import { Library, type LibraryTab } from "./library";
+import type { Entry } from "@/lib/library";
 import { CheckIn } from "./forms";
 import { RunDiscovery } from "./tune";
 import {
@@ -53,7 +55,7 @@ type Section = (typeof sections)[number][0];
 type Panel =
   | { type: "search" | "tune" }
   | { type: "details"; film: Film }
-  | { type: "check"; film?: Film; id?: string }
+  | { type: "check"; film?: Film; id?: string; edit?: Entry; rewatch?: Entry }
   | { type: "run"; id: string };
 const bookmark = filmSchema.omit({
   explanation: true,
@@ -90,6 +92,7 @@ function App() {
   const [section, setSection] = useState<Section>("Discover");
   const [stack, panels] = useState<Panel[]>([]);
   const panel = stack.at(-1);
+  const [tab, select] = useState<LibraryTab>("Watchlist");
   const [saved, update] = useState<Film[]>([]);
   const [notice, warn] = useState("");
   const home = useDiscovery(section === "Discover");
@@ -206,7 +209,10 @@ function App() {
           </button>
           <button
             aria-label="Open watchlist"
-            onClick={() => navigate("Library")}
+            onClick={() => {
+              select("Watchlist");
+              navigate("Library");
+            }}
           >
             <Bookmark />
             {!!saved.length && <i />}
@@ -284,29 +290,26 @@ function App() {
           </>
         ) : (
           <section className="page">
-            <h1>{section}</h1>
+            {section !== "Library" && <h1>{section}</h1>}
             {section === "Library" ? (
-              <>
-                <h2>Watchlist</h2>
-                <p className="mb-5">
-                  {saved.length
-                    ? "Saved in this browser."
-                    : "Add a film from Discover to save it in this browser."}
-                </p>
-                <div className="posters grid-list">
-                  {saved.map((f) => (
-                    <Poster
-                      key={f.tmdb_id}
-                      film={f}
-                      open={open}
-                      saved
-                      save={save}
-                    />
-                  ))}
-                </div>
-                <h2 className="mt-10">Viewing history</h2>
-                <History resume={(id) => show({ type: "check", id })} />
-              </>
+              <Library
+                tab={tab}
+                select={select}
+                bookmarks={saved}
+                search={() => show({ type: "search" })}
+                manual={() => show({ type: "check" })}
+                edit={(edit) => show({ type: "check", edit })}
+                rewatch={(rewatch) => show({ type: "check", rewatch })}
+                resume={(id) => show({ type: "check", id })}
+                poster={(film) => (
+                  <Poster
+                    film={film}
+                    open={open}
+                    saved={saved.some((f) => f.tmdb_id === film.tmdb_id)}
+                    save={save}
+                  />
+                )}
+              />
             ) : section === "Taste profile" ? (
               <Taste />
             ) : (
@@ -337,7 +340,13 @@ function App() {
             />
           )}
           {panel.type === "check" && (
-            <CheckIn id={panel.id} film={panel.film} close={close} />
+            <CheckIn
+              edit={panel.edit}
+              rewatch={panel.rewatch}
+              id={panel.id}
+              film={panel.film}
+              close={close}
+            />
           )}
           {panel.type === "tune" && (
             <RunDiscovery
@@ -479,7 +488,15 @@ function FilmRows({ items, open }: { items: Film[]; open: Open }) {
       <Art film={f} />
       <span>
         {f.title}
-        <small>{f.release_year}</small>
+        <small>
+          {[
+            f.original_title !== f.title ? f.original_title : null,
+            f.release_year,
+            f.original_language?.toUpperCase(),
+          ]
+            .filter(Boolean)
+            .join(" \u00b7 ")}
+        </small>
       </span>
       <ChevronRight className="ml-auto" />
     </button>
@@ -488,12 +505,21 @@ function FilmRows({ items, open }: { items: Film[]; open: Open }) {
 function Find({ open }: { open: Open }) {
   const [text, set] = useState("");
   const [q, submit] = useState("");
+  const [year, setYear] = useState("");
   const remote = useQuery({
-    queryKey: ["search", q],
-    queryFn: () => api("movies/search?query=" + encodeURIComponent(q), search),
+    queryKey: ["search", q, year],
+    queryFn: () =>
+      api(
+        "movies/search?query=" +
+          encodeURIComponent(q) +
+          (year ? "&year=" + year : ""),
+        search,
+      ),
     enabled: !!q,
   });
-  const items = localSearch(text);
+  const items = localSearch(text).filter(
+    (f) => !year || String(f.release_year) === year,
+  );
   const films =
     q && remote.data
       ? [
@@ -507,7 +533,7 @@ function Find({ open }: { open: Open }) {
     <>
       <h2>Find a film</h2>
       <form
-        className="row"
+        className="row find-film"
         onSubmit={(e) => {
           e.preventDefault();
           if (q === text.trim() && q) remote.refetch();
@@ -523,6 +549,18 @@ function Find({ open }: { open: Open }) {
           value={text}
           onChange={(e) => {
             set(e.target.value);
+            submit("");
+          }}
+        />
+        <input
+          type="number"
+          placeholder="Year"
+          aria-label="Release year"
+          min="1880"
+          max="2100"
+          value={year}
+          onChange={(e) => {
+            setYear(e.target.value);
             submit("");
           }}
         />
@@ -572,6 +610,9 @@ function Details({
         <Art film={f} />
         <div>
           <h2>{f.title}</h2>
+          {f.original_title && f.original_title !== f.title && (
+            <small>{f.original_title}</small>
+          )}
           <Meta film={f} />
           <small>TMDB #{f.tmdb_id}</small>
           <p>
@@ -641,31 +682,6 @@ function Taste() {
             </p>
           ))}
         </details>
-      ))}
-    </>
-  );
-}
-function History({ resume }: { resume: (id: string) => void }) {
-  const query = useQuery({
-    queryKey: ["history"],
-    queryFn: () => api("viewings", historySchema),
-  });
-  return (
-    <>
-      <Pending query={query} />
-      {query.data?.length === 0 && (
-        <p>Log a viewing from a film to start your history.</p>
-      )}
-      {query.data?.map((v) => (
-        <button className="list" key={v.id} onClick={() => resume(v.id)}>
-          <span>
-            {v.title}
-            <small>
-              {human(v.status)} {v.rating && v.rating + "/10"}
-            </small>
-          </span>
-          <ChevronRight className="ml-auto" />
-        </button>
       ))}
     </>
   );

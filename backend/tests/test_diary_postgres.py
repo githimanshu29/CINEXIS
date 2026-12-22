@@ -208,11 +208,20 @@ def test_status_change_requires_review_of_incompatible_answers(system):
     url = "/viewings/" + item["id"]
     api.put(url + "/answers/stopped_reason", json={"choices": ["interrupted"]}).raise_for_status()
     body = {"revision": 1, "status": "watching"}
-    assert api.patch(url, json=body).status_code == 409
+    blocked = api.patch(url, json=body)
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"] == {
+        "code": "incompatible_answers",
+        "questions": ["stopped_reason"],
+        "profile_version": 1,
+    }
+    assert api.get(url).json()["status"] == "stopped"
     api.put(
         url + "/answers/opening", json={"choices": ["confused"], "impact": "helped"}
     ).raise_for_status()
-    assert api.patch(url, json=body | {"discard_incompatible_at_version": 1}).status_code == 409
+    stale = api.patch(url, json=body | {"discard_incompatible_at_version": 1})
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["profile_version"] == 2
     resumed = (
         api.patch(url, json=body | {"discard_incompatible_at_version": 2}).raise_for_status().json()
     )

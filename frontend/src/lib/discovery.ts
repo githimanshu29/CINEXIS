@@ -79,6 +79,7 @@ export const filters = z
   );
 export const replacement = z.strictObject({ id, replace_tmdb_id: movieId });
 export const eventSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("saved"), tmdb_id: movieId }),
   z.strictObject({
     kind: z.literal("shown"),
     tmdb_id: movieId,
@@ -98,7 +99,7 @@ export const eventSchema = z.discriminatedUnion("kind", [
 export const receipt = z.object({
   mission_id: id,
   tmdb_id: movieId,
-  kind: z.enum(["shown", "dismissed"]),
+  kind: z.enum(["shown", "dismissed", "saved"]),
 });
 const signal = z.object({
   feed: z.enum(["trending", "now_playing"]),
@@ -147,6 +148,7 @@ const pick = rawCard
   .extend({
     mission_id: id,
     shown: z.boolean(),
+    saved: z.boolean().default(false),
     position: z.number().int().min(1).max(5),
     signals: z.array(signal),
   })
@@ -191,6 +193,7 @@ export function published(run: z.infer<typeof mission>, limit: number): Shelf {
       position: i + 1,
       mission_id: run.id,
       shown: false,
+      saved: false,
       signals: run.signals.filter((s) => s.matches.includes(c.tmdb_id)),
     })),
   };

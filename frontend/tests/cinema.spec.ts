@@ -69,6 +69,11 @@ test("lost response reuses ID, no ending prompt for a stopped viewing, versioned
   const record = {
     id: crypto.randomUUID(),
     title: "Test film",
+    tmdb_id: 31,
+    revision: 1,
+    check_in_dismissed: false,
+    watched_at: null,
+    recorded_at: "2026-10-08T00:00:00Z",
     rating: null,
     status: "stopped",
     learning: [],

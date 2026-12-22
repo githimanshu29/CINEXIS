@@ -1,0 +1,320 @@
+.library-heading,
+.library-heading > div,
+.library-tabs,
+.view-actions,
+.library-pages,
+.keep-pick {
+  display: flex;
+  align-items: center;
+}
+.library-heading {
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 32px;
+  flex-wrap: wrap;
+}
+.library-heading h1 {
+  margin: 0;
+}
+.library-heading > div {
+  gap: 24px;
+  font-size: 14px;
+}
+.library-tabs {
+  border-bottom: 1px solid var(--line);
+  gap: clamp(24px, 3.5vw, 64px);
+}
+.library-tabs button {
+  font-size: 16px;
+  color: var(--sub);
+  height: 55px;
+  position: relative;
+}
+.library-tabs button[aria-pressed="true"] {
+  color: white;
+}
+.library-tabs button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  background: var(--accent);
+  border-radius: 4px;
+}
+.library-tabs span {
+  font-size: 13px;
+  color: var(--accent);
+}
+.library-body {
+  padding-top: 25px;
+}
+.library-body > p {
+  color: var(--sub);
+  margin-bottom: 24px;
+}
+.library-body .grid-list > div {
+  min-width: 0;
+}
+.shelf-intro {
+  position: relative;
+  isolation: isolate;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #171719;
+  padding: clamp(28px, 5vw, 92px);
+  min-height: 295px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  flex-direction: column;
+}
+.shelf-intro:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #121215 7%, #121215ee 28%, #12121544 72%),
+    url("/film/inter.jpg") 65% 20% / cover no-repeat;
+  opacity: 0.78;
+}
+.shelf-intro h2 {
+  font-size: clamp(30px, 3.5vw, 64px);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  max-width: 17ch;
+  text-wrap: balance;
+}
+.shelf-intro p {
+  color: #e6e2dd;
+  max-width: 42ch;
+  line-height: 1.65;
+}
+.shelf-intro button {
+  margin-top: 20px;
+  min-height: 44px;
+}
+.library-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px minmax(150px, 220px);
+  gap: 10px;
+  max-width: 740px;
+  margin-bottom: 20px;
+}
+.library-filter select {
+  margin: 0;
+}
+.library-filter button {
+  padding: 0;
+  border-radius: 12px;
+}
+.view-row {
+  display: grid;
+  grid-template-columns: minmax(108px, 0.42fr) minmax(0, 1.75fr) 0.37fr auto;
+  align-items: center;
+  gap: 22px;
+  padding-block: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.view-film {
+  overflow-wrap: anywhere;
+}
+.view-film strong {
+  font-weight: 680;
+  font-size: clamp(17px, 1.5vw, 23px);
+  letter-spacing: -0.025em;
+}
+.view-date {
+  font-size: 14px;
+  font-weight: 650;
+}
+.view-date small {
+  margin: 0 0 4px;
+}
+.view-rating {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-weight: 700;
+}
+.view-rating:has(small) {
+  font-size: 21px;
+}
+.view-actions {
+  gap: 21px;
+  font-size: 14px;
+}
+.view-actions button,
+.library-pages button {
+  min-height: 44px;
+}
+.view-actions svg,
+.keep-pick svg {
+  width: 16px;
+  height: 16px;
+}
+.library-pages {
+  justify-content: space-between;
+  font-size: 14px;
+  margin-top: 18px;
+}
+.library-pages button:disabled {
+  cursor: default;
+}
+.saved-by {
+  color: #ffc4a6;
+}
+.keep-pick {
+  font-size: 13px;
+  gap: 7px;
+  min-height: 40px;
+  justify-content: flex-start;
+  margin-top: auto;
+}
+small.keep-pick {
+  color: #ffc4a6;
+}
+.recommendation .keep-pick ~ .film-actions,
+.recommendation .keep-pick ~ .dismissal {
+  margin-top: 0;
+}
+.viewing-fields {
+  display: grid;
+  grid-template-columns: minmax(105px, 1fr) minmax(225px, 1.6fr);
+  gap: 14px;
+}
+.viewing-editor input,
+.find-film input[type="number"] {
+  background: #252527;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: block;
+  padding: 12px 14px;
+  width: 100%;
+  min-width: 0;
+}
+.viewing-editor input {
+  margin-top: 8px;
+}
+.viewing-editor h2 {
+  overflow-wrap: anywhere;
+}
+.viewing-editor h3 {
+  margin: 10px 0 14px;
+}
+.find-film input[type="number"] {
+  max-width: 100px;
+}
+@media (hover: hover) {
+  .view-actions button:hover,
+  .keep-pick:is(button):hover,
+  .library-tabs button:hover {
+    color: #ffad84;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .library-body {
+    animation: library-enter 0.24s var(--ease);
+  }
+  @keyframes library-enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}
+@media (max-width: 980px) {
+  .view-row {
+    grid-template-columns: 1fr auto;
+    gap: 6px 15px;
+    padding-block: 18px;
+  }
+  .view-date {
+    grid-column: 1/-1;
+    color: var(--sub);
+    font-size: 13px;
+  }
+  .view-date small {
+    display: inline;
+    margin-right: 4px;
+  }
+  .view-actions {
+    grid-column: 1/-1;
+    gap: clamp(13px, 4vw, 36px);
+    font-size: 13px;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 640px) {
+  .library-heading {
+    margin-bottom: 15px;
+  }
+  .library-heading > div {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .library-tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .library-tabs button {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .library-body {
+    padding-top: 18px;
+  }
+  .library-filter {
+    grid-template-columns: minmax(0, 1fr) 52px;
+  }
+  .library-filter select {
+    grid-column: 1/-1;
+  }
+  .viewing-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .viewing-editor input,
+  .viewing-editor select {
+    font-size: 16px;
+  }
+  .find-film {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+  }
+  .find-film input[type="search"] {
+    grid-column: 1/-1;
+  }
+  .find-film input[type="number"] {
+    max-width: none;
+  }
+  .shelf-intro:before {
+    background-position: 63% center;
+    opacity: 0.45;
+  }
+  .shelf-intro {
+    min-height: 330px;
+  }
+}
+
+.answer-review {
+  margin-top: 20px;
+  padding: 12px 18px 18px;
+  background: #371e16;
+  border-radius: 14px;
+}
+.answer-review li {
+  color: #ffb18c;
+  font-weight: 700;
+}
+.answer-review label {
+  align-items: flex-start;
+  line-height: 1.5;
+}
+.answer-review input {
+  flex-shrink: 0;
+  width: 18px;
+  margin: 2px 0 0;
+  padding: 0;
+}

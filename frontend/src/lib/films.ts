@@ -11,6 +11,7 @@ export const filmSchema = z.object({
   cast: z.array(z.string()).optional(),
   backdrop_url: z.string().nullish(),
   original_language: z.string().nullish(),
+  original_title: z.string().nullish(),
   explanation: z.string().optional(),
   fit_label: z.string().optional(),
   coverage: z.number().optional(),

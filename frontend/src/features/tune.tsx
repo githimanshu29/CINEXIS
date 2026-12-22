@@ -13,7 +13,7 @@ import {
 } from "@/lib/discovery";
 import { api } from "@/lib/api";
 import { human, toggle } from "@/lib/films";
-import { useSubmission } from "./forms";
+import { useSubmission } from "./use-submission";
 
 const moods: Record<string, Record<string, string>> = {
   "Easy watch": {

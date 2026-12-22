@@ -332,6 +332,7 @@ def _shelf(session: Session, root: Mission | None) -> Shelf | None:
                 mission_id=row.id,
                 position=position,
                 shown=(row.id, key, "shown") in receipts,
+                saved=(row.id, key, "saved") in receipts,
                 signals=[s for s in signals if key in s.matches],
             )
         )

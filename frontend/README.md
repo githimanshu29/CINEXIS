@@ -19,15 +19,22 @@ Open http://127.0.0.1:3000. To use the pinned pnpm version without installing it
 
 The four spotlight titles and curated shelf work without FastAPI. Arrows, touch swipes and the progress segments change the spotlight. Ctrl+K or Cmd+K opens search. Typing searches the bundled titles. Submitting also queries TMDB through FastAPI. Watchlist bookmarks live in localStorage for the current browser origin and can be removed in Library. They are separate from mission event receipts.
 
-Tune picks creates a real manual discovery mission, without model routing. Log viewing writes a viewing. Save answer writes the selected check-in answer. Those actions need a configured backend and can affect future recommendations. Library and Activity show the most recent 20 records in each history. Taste profile is read-only. Activity includes scheduled runs but does not change the schedule.
+Tune picks creates a real manual discovery mission, without model routing. Log viewing writes a viewing. Save answer writes the selected check-in answer. Those actions need a configured backend and can affect future recommendations. Activity shows the latest 20 missions. Library includes paginated records. Taste profile is read-only. Activity includes scheduled runs but does not change the schedule.
 
 ## Using Discover
 
-Use FastAPI 0.13.0 with migration 0009. Discover loads the latest completed manual and automatic shortlists when available. Automatic results require a scheduled run from the backend. The spotlight and Curated collection remain local.
+Use FastAPI 0.14.0 with migration 0009. Discover loads the latest completed manual and automatic shortlists when available. Automatic results require a scheduled run from the backend. The spotlight and Curated collection remain local.
 
 Open Tune picks to select specialists or use Filters only. Set one to five picks, runtime, years, language, country and one-search exclusions. A cinema region adds worldwide trending and regional now playing candidates. A temporary mood expires after four hours and affects scoring only where supported film attributes exist. It leaves saved preferences unchanged. Open a mission film for evidence, gaps and possible mismatches.
 
 Replace keeps the slot and records a separate run. Dismiss asks for a reason. Wrong mood and Unavailable apply to that mission. Already seen and Never recommend again exclude the film from future missions. When at least half of a mission poster and caption is exposed for half a second in a visible tab without an app dialog, the browser sends a display receipt. This can affect later automatic discovery even if you never click. Opening Activity alone does not record an impression.
+
+## Using Library
+
+- Watchlist contains removable browser bookmarks. On a mission card, **Save pick** also offers a separate, permanent server record. Open **Saved picks** to review the most recent save for each film and its original evidence. A save alone never rates the film or marks it watched.
+- Find a film accepts a title and optional release year. Check the original title and credits for remakes. Log by title can create a manual entry without contacting TMDB. Manual entries do not exclude a TMDB ID from future discovery.
+- History shows 12 rows per page in recording order. Filter by status or submit a title search. Edit corrects one record. Rewatch starts a new entry with a fresh rating and date. Local watch times are optional. Leave unknown dates blank.
+- If a status change conflicts with a saved answer, review the named questions. Confirming permanently removes those answers and their notes. Cancel preserves them. Changes from another tab can require a new review. Reopen a closed check-in from History.
 
 ## Checks
 

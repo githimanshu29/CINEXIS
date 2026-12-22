@@ -1,24 +1,21 @@
 "use client";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, viewing, type Viewing } from "@/lib/api";
+import { LogViewing } from "./log-viewing";
+import type { Entry } from "@/lib/library";
 import { human, toggle, type Film } from "@/lib/films";
 
-// A retry of the same submission keeps its UUID even when the response was lost.
-export function useSubmission() {
-  const ref = useRef({ key: "", id: "" });
-  return (input: object) => {
-    const key = JSON.stringify(input);
-    if (ref.current.key !== key) ref.current = { key, id: crypto.randomUUID() };
-    return { ...input, id: ref.current.id };
-  };
-}
 export function CheckIn({
   film,
+  edit,
+  rewatch,
   id,
   close,
 }: {
   film?: Film;
+  edit?: Entry;
+  rewatch?: Entry;
   id?: string;
   close: () => void;
 }) {
@@ -31,15 +28,13 @@ export function CheckIn({
   });
   const [current, update] = useState<Viewing>();
   const view = current ?? resumed.data;
-  const [status, setStatus] = useState("finished");
-  const [rating, rate] = useState("");
   const [qid, ask] = useState("");
   const [choices, choose] = useState<string[]>([]);
   const [impact, feel] = useState("");
   const question = view?.remaining_questions.find(
     (q) => q.id === (qid || view.suggested_question_id),
   );
-  const submission = useSubmission();
+
   function reset() {
     choose([]);
     feel("");
@@ -47,17 +42,12 @@ export function CheckIn({
   }
   const save = useMutation({
     mutationFn: () => {
-      if (!view)
-        return api(
-          "viewings",
-          viewing,
-          "POST",
-          submission({
-            tmdb_id: film?.tmdb_id,
-            status,
-            rating: rating ? Number(rating) : undefined,
-          }),
-        );
+      if (!view) throw new Error("Reopen this viewing.");
+      if (view.check_in_dismissed)
+        return api("viewings/" + view.id, viewing, "PATCH", {
+          revision: view.revision,
+          check_in_dismissed: false,
+        });
       return api(
         "viewings/" +
           view.id +
@@ -97,40 +87,22 @@ export function CheckIn({
     ) : (
       <p>Loading check-in…</p>
     );
+  if (!view)
+    return (
+      <LogViewing
+        film={film}
+        rewatch={rewatch}
+        edit={edit}
+        close={close}
+        done={update}
+      />
+    );
   return (
     <>
-      <h2>{film?.title ?? view?.title}</h2>
+      <h2>{view.title}</h2>
       <fieldset disabled={save.isPending}>
-        {!view ? (
-          <>
-            <legend>How much did you watch?</legend>
-            <div className="options">
-              {Object.entries({
-                finished: "Finished",
-                stopped: "Stopped early",
-                watching: "Still watching",
-              }).map(([k, v]) => (
-                <button
-                  key={k}
-                  aria-pressed={status === k}
-                  onClick={() => setStatus(k)}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-            <label>
-              Rating (optional)
-              <select value={rating} onChange={(e) => rate(e.target.value)}>
-                <option value="">Unrated</option>
-                {Array.from({ length: 19 }, (_, i) => 10 - i * 0.5).map((n) => (
-                  <option key={n} value={n}>
-                    {n} / 10
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
+        {view.check_in_dismissed ? (
+          <p>Check-in closed. Reopen it to answer more questions.</p>
         ) : (
           <>
             <p role="status">Viewing saved · {human(view.status)}</p>
@@ -199,17 +171,23 @@ export function CheckIn({
       </fieldset>
       {save.error && <p role="alert">{save.error.message}</p>}
       <div className="actions">
-        {(!view || question) && (
+        {(view.check_in_dismissed || question) && (
           <button
             className="primary"
-            disabled={save.isPending || (!!view && !choices.length)}
+            disabled={
+              save.isPending || (!view.check_in_dismissed && !choices.length)
+            }
             onClick={() => save.mutate()}
           >
-            {save.isPending ? "Saving…" : view ? "Save answer" : "Save viewing"}
+            {save.isPending
+              ? "Saving…"
+              : view.check_in_dismissed
+                ? "Reopen check-in"
+                : "Save answer"}
           </button>
         )}
         <button className="secondary" disabled={save.isPending} onClick={close}>
-          {view ? "Finish" : "Cancel"}
+          Finish
         </button>
       </div>
     </>

@@ -1,3 +1,4 @@
+import { entry, AnswerReview, reviewSchema } from "./library";
 import { z } from "zod";
 import { filmSchema } from "./films";
 export const search = z.object({ results: z.array(filmSchema) });
@@ -26,13 +27,6 @@ export const profile = z.object({
     }),
   ),
 });
-const entry = z.object({
-  id: z.string(),
-  title: z.string(),
-  status: z.string(),
-  rating: z.number().nullable(),
-});
-export const historySchema = z.array(entry);
 export const viewing = entry.extend({
   profile_version: z.number(),
   suggested_question_id: z.string().nullable(),
@@ -63,6 +57,13 @@ export async function api<T>(
   }).catch(() => {
     throw Error("Connection lost. Check your network and retry.");
   });
+  if (res.status === 409 && method === "PATCH") {
+    const review = reviewSchema.safeParse(await res.json().catch(() => null));
+    if (review.success) throw new AnswerReview(review.data.detail);
+    throw Error(
+      "Could not change this viewing. Reopen it to check for newer edits, linked diary dates or answers that require the original status.",
+    );
+  }
   if (res.status === 409 && path.startsWith("missions/"))
     throw Error("These picks changed. Refresh the shortlist and try again.");
   if (!res.ok)

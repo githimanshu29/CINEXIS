@@ -296,6 +296,7 @@ class ShelfCard(Card):
     mission_id: UUID
     position: int
     shown: bool
+    saved: bool
     signals: list[Signal]
 
 

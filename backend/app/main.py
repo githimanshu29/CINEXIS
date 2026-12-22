@@ -39,7 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     api = FastAPI(
         title="CINEXIS",
-        version="0.13.0",
+        version="0.14.0",
         description="This product uses the TMDB API but is not endorsed or certified by TMDB.",
         lifespan=lifespan,
     )

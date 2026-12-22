@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models.viewing_model import Answer, Viewing
-from app.schemas.viewing_schema import ViewingCreate
+from app.schemas.viewing_schema import Status, ViewingCreate
 
 
 def insert_once(session: Session, data: ViewingCreate, title: str) -> None:
@@ -25,10 +25,22 @@ def find(session: Session, viewing_id: UUID, *, lock: bool = False) -> Viewing |
     return session.get(Viewing, viewing_id, with_for_update=lock)
 
 
-def history(session: Session, tmdb_id: int | None, limit: int, offset: int) -> list[Viewing]:
+def history(
+    session: Session,
+    tmdb_id: int | None,
+    limit: int,
+    offset: int,
+    status: Status | None = None,
+    title: str | None = None,
+) -> list[Viewing]:
     query = select(Viewing).order_by(Viewing.recorded_at.desc(), Viewing.id.desc())
     if tmdb_id is not None:
         query = query.where(Viewing.tmdb_id == tmdb_id)
+    if status is not None:
+        query = query.where(Viewing.status == status)
+    if title is not None:
+        # Treat percent and underscore in film titles as literal characters.
+        query = query.where(Viewing.title.icontains(title, autoescape=True))
     return list(session.scalars(query.offset(offset).limit(limit)))
 
 

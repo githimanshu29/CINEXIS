@@ -9,6 +9,7 @@ from app.repositories import viewing_repository as repository
 from app.schemas.viewing_schema import (
     AnswerInput,
     LearningSignal,
+    Status,
     ViewingCreate,
     ViewingEdit,
     ViewingResponse,
@@ -25,6 +26,13 @@ class ViewingNotFound(Exception):
 
 class ViewingConflict(Exception):
     pass
+
+
+class IncompatibleAnswers(ViewingConflict):
+    def __init__(self, questions: list[str], profile_version: int):
+        self.questions = questions
+        self.profile_version = profile_version
+        super().__init__("Review answers before changing the viewing status")
 
 
 def _load(session: Session, viewing_id: UUID, *, lock: bool = False) -> Viewing:
@@ -128,10 +136,7 @@ def edit(session: Session, viewing_id: UUID, data: ViewingEdit) -> ViewingRespon
                     invalid.append(existing)
             if invalid:
                 if data.discard_incompatible_at_version != state.version:
-                    names = ", ".join(a.question_id for a in invalid)
-                    raise ViewingConflict(
-                        f"Review incompatible answers ({names}). Remove them or confirm discard_incompatible_at_version with the current profile version."
-                    )
+                    raise IncompatibleAnswers([a.question_id for a in invalid], state.version)
                 for existing in invalid:
                     session.delete(existing)
                 state.version += 1
@@ -144,8 +149,15 @@ def edit(session: Session, viewing_id: UUID, data: ViewingEdit) -> ViewingRespon
         return _response(session, viewing)
 
 
-def history(session: Session, tmdb_id: int | None, limit: int, offset: int) -> list[ViewingSummary]:
-    rows = repository.history(session, tmdb_id, limit, offset)
+def history(
+    session: Session,
+    tmdb_id: int | None,
+    limit: int,
+    offset: int,
+    status: Status | None = None,
+    title: str | None = None,
+) -> list[ViewingSummary]:
+    rows = repository.history(session, tmdb_id, limit, offset, status, title)
     return [ViewingSummary.model_validate(row) for row in rows]
 
 

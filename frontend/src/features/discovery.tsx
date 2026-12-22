@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
+  LibraryBig,
+  Check,
   EyeOff,
   RefreshCw,
   TrendingUp,
@@ -289,6 +291,27 @@ export function Recommendation({
   const [dismiss, setDismiss] = useState(false);
   const [reason, pick] = useState<Reason>("wrong_mood");
   const attempt = useRef("");
+  const keep = useMutation({
+    mutationFn: () =>
+      api("missions/" + c.mission_id + "/events", receipt, "POST", {
+        kind: "saved",
+        tmdb_id: c.tmdb_id,
+      }),
+    onSuccess: () => {
+      void client.cancelQueries({ queryKey: key });
+      client.setQueryData<Home>(key, (home) =>
+        editShelves(home, (s) => ({
+          ...s,
+          results: s.results.map((p) =>
+            p.mission_id === c.mission_id && p.tmdb_id === c.tmdb_id
+              ? { ...p, saved: true }
+              : p,
+          ),
+        })),
+      );
+      void client.invalidateQueries({ queryKey: ["saved-picks"] });
+    },
+  });
   const hide = useMutation({
     mutationFn: (reason: Reason) =>
       api("missions/" + c.mission_id + "/events", receipt, "POST", {
@@ -345,7 +368,7 @@ export function Recommendation({
       );
     },
   });
-  const busy = swap.isPending || hide.isPending;
+  const busy = swap.isPending || hide.isPending || keep.isPending;
   const sources = Object.keys(c.contributors).map(agentName);
   return (
     <div className="recommendation">
@@ -358,6 +381,24 @@ export function Recommendation({
         <Feeds signals={c.signals} matched />
         {c.caution && <small className="caution">{c.caution}</small>}
       </div>
+      {c.saved ? (
+        <small className="keep-pick" role="status">
+          <Check />
+          In Saved picks
+        </small>
+      ) : (
+        <button
+          className="keep-pick"
+          disabled={busy}
+          aria-label={"Save pick " + c.title}
+          title="Keep a permanent record in Library, under Saved picks"
+          onClick={() => keep.mutate()}
+        >
+          <LibraryBig />
+          {keep.isPending ? "Saving?" : keep.error ? "Retry save" : "Save pick"}
+        </button>
+      )}
+      {keep.error && <small role="alert">{keep.error.message}</small>}
       {dismiss ? (
         <div className="dismissal">
           <label>

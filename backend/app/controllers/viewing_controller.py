@@ -8,6 +8,7 @@ from app.schemas.movie_schema import TmdbId
 from app.schemas.viewing_schema import (
     AnswerInput,
     ExpectedVersion,
+    Status,
     ViewingCreate,
     ViewingEdit,
     ViewingResponse,
@@ -34,6 +35,15 @@ def edit_viewing(viewing_id: UUID, data: ViewingEdit, session: DatabaseSession) 
         return viewing_service.edit(session, viewing_id, data)
     except viewing_service.ViewingNotFound as exc:
         raise HTTPException(404, "Viewing not found") from exc
+    except viewing_service.IncompatibleAnswers as exc:
+        raise HTTPException(
+            409,
+            {
+                "code": "incompatible_answers",
+                "questions": exc.questions,
+                "profile_version": exc.profile_version,
+            },
+        ) from exc
     except viewing_service.ViewingConflict as exc:
         raise HTTPException(409, str(exc)) from exc
 
@@ -43,9 +53,15 @@ def list_viewings(
     tmdb_id: TmdbId | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
+    status: Status | None = None,
+    title: Annotated[str | None, Query(min_length=1, max_length=250, pattern=r"^[^\x00]+$")] = None,
 ) -> list[ViewingSummary]:
     """Browse saved viewings, most recently recorded first. Filter by film for rewatches."""
-    return viewing_service.history(session, tmdb_id, limit, offset)
+    if title is not None and not title.strip():
+        raise HTTPException(422, "Enter a title")
+    return viewing_service.history(
+        session, tmdb_id, limit, offset, status, title.strip() if title else None
+    )
 
 
 def get_viewing(viewing_id: UUID, session: DatabaseSession) -> ViewingResponse:

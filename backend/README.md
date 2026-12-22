@@ -270,14 +270,20 @@ Apply migration 0009 before running API 0.13.0. Downgrade to 0007 refuses to dis
 
 Review the [backend audit](SLICE-1-AUDIT.md) and [reserved results](app/evaluation/FINAL.md). The CLI still runs development examples only.
 
+## Library in API 0.14.0
+
+GET /viewings accepts optional status and title filters alongside tmdb_id, limit and offset. Title matches a case-insensitive literal substring using the database locale. Results remain in descending recording order. GET /missions/discover adds a saved flag for each card's owning mission. Existing 0009 databases need no schema changes.
+
+A PATCH /viewings/{id} that would invalidate saved answers returns HTTP 409 with a structured detail containing code incompatible_answers, questions and profile_version. Review the affected question IDs before explicitly supplying discard_incompatible_at_version. Other conflicts still require review of the latest record. No automatic deletion occurs.
+
 ## Before connecting a client
 
-API 0.13.0 requires migration 0009. Apply it with `uv run --locked alembic upgrade head` and check GET /ready. Use only a trusted local interface. This single-owner backend has no login. Keep credentials, TMDB access and model policy on the server.
+API 0.14.0 requires migration 0009. Apply it with `uv run --locked alembic upgrade head` and check GET /ready. Use only a trusted local interface. This single-owner backend has no login. Keep credentials, TMDB access and model policy on the server.
 
 | Operation | Contract |
 |---|---|
 | GET /missions | Newest first. Optional status and scheduled filters. Pagination uses limit 1–100, default 20, and offset starting at 0. Each summary links to GET /missions/{id} without exposing its request or diary. |
-| GET /missions/discover | Latest completed manual and scheduled shortlists, nullable independently. Applies targeted replacements, logged films and dismissals. Each visible card has its owning mission_id, original position, matching signals and shown flag. Reading records no impressions. |
+| GET /missions/discover | Latest completed manual and scheduled shortlists, nullable independently. Applies targeted replacements, logged films and dismissals. Each visible card has its owning mission_id, original position, matching signals, shown and saved flags. Reading records no impressions. |
 | GET /missions/saved | Most recent explicit save per movie, newest first. Same pagination. Saves are historical receipts and can include watched films. |
 | POST /missions/{id}/replacement | Supply `{"id":"<new UUID>"}` with an actual UUID. One manual alternative reuses the original strategy, filters, observations and context expiry. It excludes every source card, makes no model request and leaves the schedule unchanged. Retry with the same replacement UUID. Include replace_tmdb_id for a persistent slot swap. Use the root UUID in the path and send events to the returned card owner. A stale target or concurrent active swap returns 409. Empty alternatives keep the original card. |
 | POST /missions/{id}/events | Optional dismissal reason wrong_mood, unavailable, already_seen or never_show_again. The first receipt is immutable. Conflicting retries get 409. A shown receipt still suppresses scheduled repeats independently. |

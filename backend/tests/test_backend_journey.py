@@ -290,6 +290,15 @@ def test_discover_replays_swaps_and_keeps_impressions_on_their_own_mission(catal
     assert [c["tmdb_id"] for c in shelf["results"]] == [301, 304, 303]
     replacement = shelf["results"][1]
     assert replacement["position"] == 2 and replacement["mission_id"] == child["id"]
+    assert not replacement["saved"]
+    save = {"kind": "saved", "tmdb_id": 304}
+    assert api.post(path + "/events", json=save).status_code == 409
+    for _ in range(2):
+        api.post("/missions/" + child["id"] + "/events", json=save).raise_for_status()
+    assert [card["saved"] for card in home()["results"]] == [False, True, False]
+    assert api.get("/missions/saved").json()[0]["mission_id"] == child["id"]
+    assert api.get("/activity/daily").json()["saved"] == 1
+    assert api.get("/activity/daily").json()["shown"] == 0
     event = {"kind": "shown", "tmdb_id": 304, "position": 2}
     assert api.post(path + "/events", json=event).status_code == 409
     for _ in range(2):
@@ -339,3 +348,32 @@ def test_empty_swap_keeps_the_film(catalogue):
     assert not result["results"]
     shelf = api.get("/missions/discover").raise_for_status().json()["manual"]
     assert shelf["results"][0]["tmdb_id"] == 304
+
+
+@pytest.mark.postgres
+def test_library_filters_before_paging_and_treats_pattern_characters_literally(isolated_api):
+    api = isolated_api
+
+    def log(title, status):
+        return (
+            api.post("/viewings", json={"title": title, "status": status})
+            .raise_for_status()
+            .json()["id"]
+        )
+
+    first = log("100%_Film / Rain", "stopped")
+    log("100xxFilm / Rain", "stopped")
+    log("100%_Film / Rain", "finished")
+    last = log("100%_Film / Rain", "stopped")
+    params = {"title": "  %_film /  ", "status": "stopped", "limit": 1}
+    for offset, expected in enumerate([last, first]):
+        page = api.get("/viewings", params=params | {"offset": offset}).raise_for_status().json()
+        assert [v["id"] for v in page] == [expected]
+    assert api.get("/viewings", params=params | {"offset": 2}).json() == []
+    for invalid in [
+        {"title": "   "},
+        {"title": "x" * 251},
+        {"title": "x\x00"},
+        {"status": "saved"},
+    ]:
+        assert api.get("/viewings", params=invalid).status_code == 422
